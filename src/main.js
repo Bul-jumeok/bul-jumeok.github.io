@@ -111,7 +111,15 @@ function safePhoto(src) {
 }
 function byNo(a, b) { return (a.no || 0) - (b.no || 0); }
 function caseNo(m) { return "BF-26-" + String(m.no || 0).padStart(3, "0"); }
-function findMember(id) { return S.members.find(function (m) { return m.id === id; }) || null; }
+function findMember(id) { return S.members.find(function (m) { return m.id === id; }) || guestOf(id); }
+/* 손님: 이름을 치고 들어온 사람. 아이디에 이름이 들어 있어서(g-xxxx-이름) 명부 없이도 모두에게 이름이 보인다 */
+const GUESTS = {};
+function guestOf(id) {
+  if (typeof id !== "string" || id.indexOf("g-") !== 0) return null;
+  if (!GUESTS[id]) { const x = /^g-[a-z0-9]{4}-(.{1,8})$/.exec(id); GUESTS[id] = { id: id, nick: x ? x[1] : "손님", guest: true, no: 0 }; }
+  return GUESTS[id];
+}
+function guestName(v) { return Array.from(String(v || "").replace(/[^가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9]/g, "")).slice(0, 8).join(""); }
 function nickOf(id) { const m = findMember(id); return m ? m.nick : "탈퇴한 조직원"; }
 function logo(cls) { return h("img", { class: cls, src: LOGO, alt: "", "aria-hidden": "true" }); }
 function toast(text) {
@@ -624,6 +632,7 @@ function fitPhoto(img) {
   if (img.complete && img.naturalWidth) later(); else img.addEventListener("load", later);
 }
 function photoBox(m, label) {
+  if (m && m.guest) return h("div", { class: "nophoto guestph", role: "img", "aria-label": "손님 · 몽타주 없음" }, h("span", { class: "gq", text: "?" }));
   const src = safePhoto(m && m.photo);
   if (src) {
     const im = h("img", { class: "photo", src: src, alt: (m.nick || "") + " 사진" });
@@ -640,6 +649,8 @@ let memMe = null;
 function getMe() { try { const v = localStorage.getItem(ME_KEY); if (v) return v; } catch (e) {} return memMe; }
 function setMe(v) { memMe = v; try { if (v) localStorage.setItem(ME_KEY, v); else localStorage.removeItem(ME_KEY); } catch (e) {} }
 function meMember() { const me = getMe(); return me && me !== "guest" ? findMember(me) : null; }
+/* 조직원만 되는 것(마니또, 사건일지 등록)은 손님 제외 */
+function meCrew() { const m = meMember(); return m && !m.guest ? m : null; }
 function needsGate() {
   if (!S.members.length) return false;
   const me = getMe();
@@ -650,7 +661,7 @@ function meLabel() {
   const me = getMe();
   if (me === "guest") return "손님 (명부 미등록)";
   const m = meMember();
-  return m ? m.nick + " · " + caseNo(m) : "미확인";
+  return m ? m.nick + " · " + (m.guest ? "손님" : caseNo(m)) : "미확인";
 }
 
 /* ---------- icons ---------- */
@@ -1008,7 +1019,7 @@ function briefing() {
 
 /* ----- case list / detail ----- */
 function canEditCase(x) { return isBoss() || !!(x && S.user && x.authorUid && x.authorUid === S.user.uid); }
-function canWriteCase() { return isBoss() || !!(meMember() && S.user); }
+function canWriteCase() { return isBoss() || !!(meCrew() && S.user); }
 function caseItem(x) {
   return h("li", null, h("button", { type: "button", class: "case-item", onclick: function () { go("case-" + x.id); } },
     h("span", { class: "ci-date", text: fmtDate(x.date) }),
@@ -1254,7 +1265,7 @@ function openCaseEditor(x) {
       hasShot: hasShot, updatedAt: serverTimestamp(), createdAt: x && x.createdAt ? x.createdAt : serverTimestamp() };
     /* remember who wrote it, so they (and the boss) can edit it later */
     if (x && x.authorUid) { rec.authorUid = x.authorUid; rec.authorId = x.authorId || null; rec.authorNick = x.authorNick || ""; }
-    else if (!x && meMember()) { rec.authorUid = S.user.uid; rec.authorId = meMember().id; rec.authorNick = meMember().nick; }
+    else if (!x && meCrew()) { rec.authorUid = S.user.uid; rec.authorId = meCrew().id; rec.authorNick = meCrew().nick; }
     saveBtn.disabled = true; saveBtn.textContent = "저장 중…";
     try {
       const bt = writeBatch(db);
@@ -1410,13 +1421,13 @@ function mtEmail(m) {
 }
 function mtPw(pin) { return "bfm-" + pin + "-pin"; }
 function mtPhase() { return MT.state ? MT.state.phase : null; }
-function mtMe() { const me = meMember(); return me && MT.players[me.id] ? me : null; }
+function mtMe() { const me = meCrew(); return me && MT.players[me.id] ? me : null; }
 /* this phone is signed in as the participant it claims to be */
 function mtAuthed() { const me = mtMe(); return !!(me && S.user && MT.players[me.id].uid === S.user.uid); }
 function mtRevealDay() { const d = new Date(); return MT_ANY_DATE || (d.getMonth() === 11 && d.getDate() >= 25) || d.getMonth() === 0; }
 
 function mtEnsureSubs() {
-  const me = meMember(), uid = myUid(), ph = mtPhase();
+  const me = meCrew(), uid = myUid(), ph = mtPhase();
   const drawn = !!(me && MT.state && (MT.state.drawn || []).indexOf(me.id) >= 0);
   const key = [uid, me ? me.id : "", ph, mtAuthed(), drawn].join(":");
   if (key === MT.subKey) return;
@@ -1447,7 +1458,7 @@ function mtEnsureSubs() {
 
 /* ----- joining, signing in, drawing ----- */
 async function mtJoin(pin) {
-  const me = meMember(); if (!me) return;
+  const me = meCrew(); if (!me) return;
   const cred = EmailAuthProvider.credential(mtEmail(me.id), mtPw(pin));
   try { await linkWithCredential(auth.currentUser, cred); }
   catch (e) {
@@ -1459,7 +1470,7 @@ async function mtJoin(pin) {
   await setDoc(doc(db, "manitoPlayers", me.id), { uid: auth.currentUser.uid, joinedAt: serverTimestamp() });
 }
 async function mtLogin(pin) {
-  const me = meMember(); if (!me) return;
+  const me = meCrew(); if (!me) return;
   await signInWithEmailAndPassword(auth, mtEmail(me.id), mtPw(pin));
 }
 function mtAuthError(e) {
@@ -1618,7 +1629,7 @@ function mtRules() {
 }
 function screenManito() {
   const back = h("button", { class: "back", type: "button", onclick: function () { go("games"); }, text: "게임방으로" });
-  const me = meMember(), ph = mtPhase(), boss = isBoss();
+  const me = meCrew(), ph = mtPhase(), boss = isBoss();
   if (!MT.stateKnown) return h("section", { class: "screen" }, back, h("div", { class: "empty", text: "마니또를 불러오는 중…" }));
   if (!ph) {
     return h("section", { class: "screen" }, back, mtHeader("아직 마니또가 열리지 않았어요."), mtRules(),
@@ -1868,7 +1879,23 @@ function screenGate() {
       if (!picked) return;
       setMe(picked.id); S.pick = null; render(); toast("‘" + picked.nick + "’ 신원으로 입장했어요.");
     } }, picked ? "‘" + picked.nick + "’ 신분으로 입장" : "위에서 자기 카드를 고르세요"),
-    h("button", { class: "guest-btn", type: "button", onclick: function () { setMe("guest"); S.pick = null; render(); }, text: "명부에 아직 없어요 · 손님으로 입장" }));
+    guestEntry());
+}
+function guestEntry() {
+  const inp = draft("input", "guest-name", { type: "text", class: "text-in", maxlength: "8", autocomplete: "off", placeholder: "이름 (8자까지)", "aria-label": "손님 이름" });
+  const f = h("form", { class: "guest-in", novalidate: true },
+    h("div", { class: "guest-row" }, h("div", { class: "guest-ph" }, photoBox({ guest: true })),
+      h("div", null, h("b", { text: "명부에 없어요 · 손님으로 입장" }), h("small", { text: "이름만 치면 게임에 같이 낄 수 있어요. 몽타주는 ‘?’로 나와요." }))),
+    h("div", { class: "send-row" }, inp, h("button", { type: "submit", class: "btn-sm go", text: "입장" })));
+  f.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    const nm = guestName(S.drafts["guest-name"] != null ? S.drafts["guest-name"] : inp.value);
+    if (!nm) { toast("이름을 적어 주세요. (한글·영문·숫자)"); return; }
+    if (S.members.some(function (m) { return guestName(m.nick) === nm; })) { toast("조직원 이름은 쓸 수 없어요. 다른 이름을 적어 주세요."); return; }
+    const id = "g-" + Math.random().toString(36).slice(2, 6).padEnd(4, "0") + "-" + nm;
+    setMe(id); S.pick = null; delete S.drafts["guest-name"]; render(); toast("‘" + nm + "’ 손님으로 입장했어요. 환영해요!");
+  });
+  return f;
 }
 
 /* ---------- screens: members ---------- */
@@ -2081,13 +2108,16 @@ function presenceOf(mid) {
   if (!p || !p.t || !p.t.toMillis || Date.now() - (p.t.toMillis() - CLK.off) > PRES_ONLINE_MS) return { on: false, state: "off" };
   return { on: true, state: p.room ? (p.playing ? "play" : "wait") : "on", game: p.game };
 }
+function onlineGuests() {
+  return Object.keys(PRES.list).filter(function (id) { return id.indexOf("g-") === 0 && presenceOf(id).on; }).map(guestOf);
+}
 function presencePanel() {
-  const members = S.members;
+  const guests = onlineGuests(), members = S.members.concat(guests);
   const st = members.map(function (m) { return presenceOf(m.id); });
-  const n = st.filter(function (x) { return x.on; }).length;
+  const n = st.slice(0, S.members.length).filter(function (x) { return x.on; }).length;
   const label = { on: "온라인", wait: "대기 중", play: "게임 중", off: "오프라인" };
   return h("div", { class: "px-win presence" },
-    h("div", { class: "px-bar" }, h("span", { text: "조직원 접속 현황" }), h("b", { class: "px-online", text: n + " / " + members.length + " ONLINE" })),
+    h("div", { class: "px-bar" }, h("span", { text: "조직원 접속 현황" }), h("b", { class: "px-online", text: n + " / " + S.members.length + " ONLINE" + (guests.length ? " · 손님 " + guests.length : "") })),
     h("div", { class: "pres-list" }, members.map(function (m, i) {
       const x = st[i];
       return h("div", { class: "pres " + x.state, title: m.nick + " · " + label[x.state] },
@@ -2166,7 +2196,7 @@ function inviteSheet(r) {
   const me = meMember(); if (!me) return null;
   watchPresence(true);
   const inv = r.invites || {}, label = { on: "온라인", wait: "다른 방 대기 중", play: "게임 중", off: "오프라인" };
-  const others = S.members.filter(function (m) { return m.id !== me.id && (r.players || []).indexOf(m.id) < 0; })
+  const others = S.members.concat(onlineGuests()).filter(function (m) { return m.id !== me.id && (r.players || []).indexOf(m.id) < 0; })
     .map(function (m) { return { m: m, p: presenceOf(m.id) }; })
     .sort(function (a, b) { const w = { on: 0, wait: 1, play: 2, off: 3 }; return w[a.p.state] - w[b.p.state]; });
   const close = function () { S.inviteOpen = false; S.inviteLinkShown = false; render(); };

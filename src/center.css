@@ -341,3 +341,12 @@
 .panel.arc-play { padding-top: 10px; padding-bottom: 10px; scroll-margin-top: 72px; }
 @media (hover: hover) and (pointer: fine) { .panel.arc-play .arc-pad { display: none; } .bl-main > .arc-cv { width: min(100%, 300px, calc(100dvh - 300px)); } }
 .panel.arc-play .pq-text { margin: 4px 0; }
+/* 손님: 몽타주 대신 ? 실루엣 */
+.nophoto.guestph { container-type: size; position: relative; }
+.nophoto.guestph .gq { position: absolute; left: 0; right: 0; top: 12%; text-align: center; margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 40px; font-size: 42cqh; line-height: 1; color: #f4d35e; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
+.guest-in { display: grid; gap: 10px; padding: 12px; border: 1px dashed var(--line); background: var(--surface); }
+.guest-row { display: flex; gap: 12px; align-items: center; }
+.guest-row b { display: block; font-weight: 600; }
+.guest-row small { color: var(--muted); font-size: 12px; }
+.guest-ph { width: 56px; height: 70px; flex: 0 0 auto; border: 1px solid var(--line); overflow: hidden; }
+.guest-in .send-row input { flex: 1 1 auto; min-width: 0; }
