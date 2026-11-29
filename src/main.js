@@ -7,7 +7,7 @@ import {
 import {
   getFirestore, connectFirestoreEmulator, collection, doc, onSnapshot, query, orderBy, limit, limitToLast, where,
   setDoc, addDoc, updateDoc, deleteDoc, getDoc, getDocs, writeBatch, runTransaction, serverTimestamp,
-  arrayUnion, arrayRemove, Timestamp, deleteField
+  arrayUnion, arrayRemove, Timestamp, deleteField, increment
 } from "firebase/firestore";
 import LOGO from "./logo.txt";
 import { AQ_BANK } from "./assoc_bank.js";
@@ -597,7 +597,7 @@ function sfxTimer(r, sec, leftMs) {
     if (sec !== SND.lastSec) { SND.lastSec = sec; if (sec >= 1 && sec <= 3) sfx("beep"); }
     return;
   }
-  const mode = PARTY[r.type] ? ((r.status === "q" || r.status === "v") && ["reflex", "tensec", "typing", "hotbomb", "balloon"].indexOf(r.type) < 0 ? 5 : null) : (TICKS[r.type || "liar"] || {})[r.status];
+  const mode = PARTY[r.type] ? ((r.status === "q" || r.status === "v") && ["reflex", "tensec", "typing", "hotbomb", "balloon", "blocks", "merge", "mines"].indexOf(r.type) < 0 ? 5 : null) : (TICKS[r.type || "liar"] || {})[r.status];
   if (!mode || leftMs <= 0) return;
   const hot = leftMs <= 5000;
   const unit = mode === "clock" && hot ? Math.ceil(leftMs / 500) * -1 : sec;   /* half seconds near the end */
@@ -1962,6 +1962,9 @@ const GAME_ROWS = [
   ["bluffdice", "블러핑 주사위", "brain", "내 주사위만 보고 전체를 선언하는 허세 승부.", 3, 7, 15, "new", "🎲"],
   ["taboo", "금지어 게임", "brain", "남의 금지어는 보이고 내 건 안 보인다.", 3, 7, 10, "new", "🤐"],
   ["smoke", "빨리 담배피기", "arcade", "들숨 날숨 타이밍 싸움. 다 못 피우면 킬러가 처리한다.", 2, 7, 5, "play", "🚬", 1],
+  ["merge", "주먹 합체", "arcade", "같은 숫자를 밀어 합치기. 큰 숫자를 만들면 상대 판에 돌을 던진다!", 1, 7, 6, "new", "🧮"],
+  ["mines", "지뢰 레이스", "arcade", "모두 같은 지뢰판으로 동시에 출발, 먼저 다 여는 사람이 승리.", 1, 7, 9, "new", "💣"],
+  ["blocks", "불주먹 블록", "arcade", "줄을 지워 상대에게 공격! 마지막까지 살아남는 실시간 블록 배틀.", 1, 7, 8, "new", "🧱"],
   ["reflex", "순발력 테스트", "arcade", "신호가 뜨는 순간 누구보다 빠르게.", 1, 7, 3, "new", "⚡"],
   ["tensec", "10초의 감각", "arcade", "시계 없이 정확히 10초에 멈춰라.", 1, 7, 3, "new", "⏱️"],
   ["typing", "타자왕", "arcade", "같은 문장, 누가 더 빠르고 정확하게 치나.", 1, 7, 5, "new", "⌨️"],
@@ -5203,6 +5206,548 @@ Object.assign(PARTY, {
   })
 });
 
+
+/* ================= 불주먹 블록: 떨어지는 블록 실시간 배틀 =================
+   모두 같은 순서의 블록으로 동시에 플레이. 2줄 이상 지우면 상대에게 공격 줄을 보내고,
+   점수·높이·KO는 방 문서의 bl.r<라운드>.live 에, 공격은 bl.r<라운드>.atk 에 기록해요. */
+const BL_W = 10, BL_H = 20;
+const BL_SHAPES = {
+  I: [[0, 1], [1, 1], [2, 1], [3, 1]], O: [[1, 0], [2, 0], [1, 1], [2, 1]], T: [[1, 0], [0, 1], [1, 1], [2, 1]],
+  S: [[1, 0], [2, 0], [0, 1], [1, 1]], Z: [[0, 0], [1, 0], [1, 1], [2, 1]], J: [[0, 0], [0, 1], [1, 1], [2, 1]], L: [[2, 0], [0, 1], [1, 1], [2, 1]]
+};
+const BL_COL = { I: "#6ec6f0", O: "#f4d35e", T: "#8a4fc9", S: "#2f9e57", Z: "#d2382f", J: "#2f6fd2", L: "#f07a1a", G: "#55565c" };
+const BL_ATK = [0, 0, 1, 2, 4];
+const BLK = { key: null, el: null };
+function blRot(cells, k, kind) {
+  if (kind === "O") return cells;
+  const n = kind === "I" ? 4 : 3;
+  let c = cells;
+  for (let i = 0; i < ((k % 4) + 4) % 4; i++) c = c.map(function (p) { return [n - 1 - p[1], p[0]]; });
+  return c;
+}
+function blNewGame(seed) {
+  const rnd = mulberry32(seed >>> 0), bag = [];
+  const g = { board: [], cur: null, next: [], score: 0, lines: 0, level: 1, over: false, pend: 0, t0: 0, drop: 0, flash: 0, sent: 0, msg: "", msgT: 0 };
+  for (let y = 0; y < BL_H; y++) g.board.push(new Array(BL_W).fill(""));
+  g.take = function () {
+    if (!bag.length) { const b = ["I", "O", "T", "S", "Z", "J", "L"]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = b[i]; b[i] = b[j]; b[j] = t; } bag.push.apply(bag, b); }
+    return bag.shift();
+  };
+  g.garbageHole = function () { return Math.floor(rnd() * BL_W); };
+  for (let i = 0; i < 3; i++) g.next.push(g.take());
+  return g;
+}
+function blCells(p) { return blRot(BL_SHAPES[p.k], p.r, p.k).map(function (c) { return [c[0] + p.x, c[1] + p.y]; }); }
+function blFits(g, p) { return blCells(p).every(function (c) { return c[0] >= 0 && c[0] < BL_W && c[1] < BL_H && (c[1] < 0 || !g.board[c[1]][c[0]]); }); }
+function blSpawn(g) {
+  const k = g.next.shift(); g.next.push(g.take());
+  g.cur = { k: k, r: 0, x: 3, y: k === "I" ? -1 : 0 };
+  if (!blFits(g, g.cur)) { g.over = true; g.cur = null; }
+}
+function blTry(g, dx, dy, dr) {
+  if (!g.cur || g.over) return false;
+  const kicks = dr ? [0, -1, 1, -2, 2] : [0];
+  for (let i = 0; i < kicks.length; i++) {
+    const p = { k: g.cur.k, r: g.cur.r + (dr || 0), x: g.cur.x + dx + kicks[i], y: g.cur.y + dy };
+    if (blFits(g, p)) { g.cur = p; return true; }
+  }
+  return false;
+}
+function blLock(g, onClear) {
+  blCells(g.cur).forEach(function (c) { if (c[1] >= 0) g.board[c[1]][c[0]] = g.cur.k; });
+  if (blCells(g.cur).some(function (c) { return c[1] < 0; })) { g.over = true; return; }
+  let n = 0;
+  for (let y = BL_H - 1; y >= 0; y--) if (g.board[y].every(Boolean)) { g.board.splice(y, 1); g.board.unshift(new Array(BL_W).fill("")); n++; y++; }
+  if (n) { g.lines += n; g.score += [0, 100, 300, 500, 800][n] * g.level; g.flash = performance.now(); onClear(n); }
+  /* 쌓인 공격 줄은 내 블록이 놓인 뒤에 올라와요 (줄을 지우면 그만큼 상쇄) */
+  let cancel = Math.min(g.pend, BL_ATK[n] || 0); g.pend -= cancel;
+  if (g.pend > 0) {
+    const add = Math.min(g.pend, 8), hole = g.garbageHole(); g.pend -= add;
+    for (let i = 0; i < add; i++) { if (g.board[0].some(Boolean)) g.over = true; g.board.shift(); const row = new Array(BL_W).fill("G"); row[hole] = ""; g.board.push(row); }
+    if (g.over) return;
+  }
+  blSpawn(g);
+}
+function blHeight(g) { for (let y = 0; y < BL_H; y++) if (g.board[y].some(Boolean)) return BL_H - y; return 0; }
+function blInterval(g, elapsed) {
+  /* 줄 8개마다 + 30초마다 한 단계씩 빨라져요 */
+  g.level = 1 + Math.floor(g.lines / 8) + Math.floor(elapsed / 30000);
+  return Math.max(70, 780 * Math.pow(0.82, g.level - 1));
+}
+function blDraw(ctx, g, now) {
+  const S0 = 16;
+  ctx.fillStyle = "#101012"; ctx.fillRect(0, 0, 260, 330);
+  ctx.strokeStyle = "#2b2c30"; ctx.lineWidth = 1;
+  for (let x = 0; x <= BL_W; x++) { ctx.beginPath(); ctx.moveTo(5 + x * S0 + 0.5, 5); ctx.lineTo(5 + x * S0 + 0.5, 5 + BL_H * S0); ctx.stroke(); }
+  for (let y = 0; y <= BL_H; y++) { ctx.beginPath(); ctx.moveTo(5, 5 + y * S0 + 0.5); ctx.lineTo(5 + BL_W * S0, 5 + y * S0 + 0.5); ctx.stroke(); }
+  function cell(x, y, col, ghost) {
+    if (y < 0) return;
+    const px = 5 + x * S0, py = 5 + y * S0;
+    if (ghost) { ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.strokeRect(px + 2, py + 2, S0 - 4, S0 - 4); return; }
+    ctx.fillStyle = col; ctx.fillRect(px + 1, py + 1, S0 - 2, S0 - 2);
+    ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.fillRect(px + 1, py + 1, S0 - 2, 3);
+  }
+  for (let y = 0; y < BL_H; y++) for (let x = 0; x < BL_W; x++) if (g.board[y][x]) cell(x, y, BL_COL[g.board[y][x]]);
+  if (g.cur) {
+    let gp = Object.assign({}, g.cur); while (blFits(g, { k: gp.k, r: gp.r, x: gp.x, y: gp.y + 1 })) gp.y++;
+    blCells(gp).forEach(function (c) { cell(c[0], c[1], BL_COL[g.cur.k], true); });
+    blCells(g.cur).forEach(function (c) { cell(c[0], c[1], BL_COL[g.cur.k]); });
+  }
+  if (now - g.flash < 180) { ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.fillRect(5, 5, BL_W * S0, BL_H * S0); }
+  /* side: next pieces, score, pending attack */
+  const sx = 176;
+  ctx.fillStyle = "#8e8b86"; ctx.font = "700 10px 'IBM Plex Sans KR',sans-serif"; ctx.textAlign = "left";
+  ctx.fillText("다음", sx, 16);
+  g.next.forEach(function (k, i) { blRot(BL_SHAPES[k], 0, k).forEach(function (c) { ctx.fillStyle = BL_COL[k]; ctx.fillRect(sx + c[0] * 11, 24 + i * 34 + c[1] * 11, 10, 10); }); });
+  ctx.fillStyle = "#8e8b86"; ctx.fillText("점수", sx, 136); ctx.fillText("줄", sx, 176); ctx.fillText("레벨", sx, 216);
+  ctx.fillStyle = "#e7e4df"; ctx.font = "700 15px 'IBM Plex Sans KR',sans-serif";
+  ctx.fillText(String(g.score), sx, 154); ctx.fillText(String(g.lines), sx, 194); ctx.fillText(String(g.level), sx, 234);
+  if (g.pend > 0) { ctx.fillStyle = "#d2382f"; ctx.fillRect(1, 5 + (BL_H - Math.min(BL_H, g.pend)) * S0, 3, Math.min(BL_H, g.pend) * S0); ctx.font = "700 11px 'IBM Plex Sans KR',sans-serif"; ctx.fillText("공격 " + g.pend + "줄!", sx, 262); }
+  if (g.msg && now - g.msgT < 1600) { ctx.fillStyle = "#f4d35e"; ctx.font = "700 11px 'IBM Plex Sans KR',sans-serif"; ctx.fillText(g.msg, sx, 290); }
+}
+function blRoundKey(r) { return "r" + (r.rn || 1); }
+function blState(r) { return ((r.bl || {})[blRoundKey(r)]) || {}; }
+function blAlive(r) { const live = blState(r).live || {}, subs = r.subs || {}; return (r.lineup || []).filter(function (m) { return subs[m] == null && !(live[m] && live[m].ko); }); }
+function blSend(path, val) { updateDoc(roomRef(), { [path]: val }).catch(function () {}); }
+function blocksPanel(r, me) {
+  const key = r.id + ":" + (r.game || 0) + ":" + (r.rn || 1), q = r.q, rk = blRoundKey(r);
+  const done = (r.subs || {})[me.id] != null;
+  if (BLK.key !== key) {
+    if (BLK.raf) cancelAnimationFrame(BLK.raf);
+    const cv = document.createElement("canvas"); cv.className = "bl-cv"; cv.width = 520; cv.height = 660;
+    const ctx = cv.getContext("2d"); ctx.scale(2, 2);
+    const g = blNewGame(q.seed);
+    const B = { key: key, g: g, cv: cv, ctx: ctx, started: false, seenAtk: 0, lastLive: 0, liveSig: "", sent: false, keys: {}, rep: {} };
+    Object.assign(BLK, B);
+    const finish = function (ko) {
+      if (BLK.sent || BLK.key !== key) return; BLK.sent = true;
+      const el = BLK.t0 ? Math.round(performance.now() - BLK.t0) : 0;
+      blSend("bl." + rk + ".live." + me.id, { sc: g.score, h: blHeight(g), ko: !!ko });
+      BLK.pb = pbSet("blocks", g.score);
+      pSubmit({ score: g.score, lines: g.lines, ko: ko ? el : null });
+      sfx(ko ? "sad" : "ding");
+    };
+    BLK.finish = finish; BLK.onClear = function (n) { onClear(n); };
+    if (EMU) window.__blk = BLK;
+    const onClear = function (n) {
+      sfx(n >= 4 ? "fanfare" : "pop");
+      const atk = BL_ATK[n] || 0; if (!atk) return;
+      const foes = blAlive(S.room || r).filter(function (m) { return m !== me.id; });
+      if (!foes.length) return;
+      const tgt = foes[Math.floor(Math.random() * foes.length)];
+      g.msg = "→ " + nickOf(tgt) + " 공격 " + atk + "줄!"; g.msgT = performance.now();
+      updateDoc(roomRef(), { ["bl." + rk + ".atk." + tgt]: increment(atk), ["bl." + rk + ".by." + tgt]: me.id }).catch(function () {});
+    };
+    const act = function (a) {
+      if (!BLK.started || g.over || BLK.sent) return;
+      if (a === "left") blTry(g, -1, 0); else if (a === "right") blTry(g, 1, 0);
+      else if (a === "rot") blTry(g, 0, 0, 1);
+      else if (a === "down") { if (blTry(g, 0, 1)) g.score += 1; else { blLock(g, onClear); BLK.lastFall = performance.now(); } }
+      else if (a === "drop") { let n = 0; while (blTry(g, 0, 1)) n++; g.score += n * 2; blLock(g, onClear); BLK.lastFall = performance.now(); }
+      if (g.over) finish(true);
+    };
+    BLK.act = act;
+    const btn = function (label, a, repeat) {
+      const b = h("button", { type: "button", class: "px-btn bl-b", text: label });
+      const stop = function () { clearInterval(BLK.rep[a]); clearTimeout(BLK.rep[a + "t"]); };
+      b.addEventListener("pointerdown", function (e) { e.preventDefault(); act(a); if (repeat) { stop(); BLK.rep[a + "t"] = setTimeout(function () { BLK.rep[a] = setInterval(function () { act(a); }, 55); }, 170); } });
+      ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { b.addEventListener(ev, stop); });
+      return b;
+    };
+    BLK.opp = h("div", { class: "bl-opp" });
+    BLK.pbEl = h("p", { class: "hint arc-pb" });
+    BLK.el = h("div", { class: "bl" }, h("div", { class: "bl-main" }, cv, BLK.opp), BLK.pbEl,
+      h("div", { class: "bl-ctl" }, btn("◀", "left", true), btn("⟳", "rot"), btn("▶", "right", true), btn("▼", "down", true), btn("⤓ 바로", "drop")),
+      h("p", { class: "hint bl-hint", text: "PC: ←→ 이동 · ↑ 회전 · ↓ 천천히 · 스페이스 바로 내리기" }));
+    const loop = function (now) {
+      if (BLK.key !== key) return;
+      const rr = S.room;
+      const startAt = rr && rr.phaseAt && rr.phaseAt.toMillis ? phMs(rr) + 3000 : null;
+      if (!BLK.started) {
+        if (startAt && Date.now() >= startAt) { BLK.started = true; BLK.t0 = now; BLK.lastFall = now; blSpawn(g); sfx("go"); }
+        blDraw(ctx, g, now);
+        if (!BLK.started) {
+          const left = startAt ? Math.max(1, Math.ceil((startAt - Date.now()) / 1000)) : 3;
+          ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(5, 5, 160, 320); ctx.fillStyle = "#fff"; ctx.font = "700 40px 'IBM Plex Sans KR',sans-serif"; ctx.textAlign = "center"; ctx.fillText(String(left), 85, 175); ctx.textAlign = "left";
+        }
+        BLK.raf = requestAnimationFrame(loop); return;
+      }
+      if (!g.over && !BLK.sent && rr) {
+        /* 받은 공격 */
+        const st = blState(rr), got = ((st.atk || {})[me.id]) || 0;
+        if (got > BLK.seenAtk) { g.pend += got - BLK.seenAtk; BLK.seenAtk = got; g.msg = "💥 " + nickOf((st.by || {})[me.id]) + "의 공격!"; g.msgT = now; sfx("bang"); }
+        if (now - BLK.lastFall > blInterval(g, now - BLK.t0)) { BLK.lastFall = now; if (!blTry(g, 0, 1)) blLock(g, onClear); }
+        if (g.over) finish(true);
+        /* 마지막 생존자 · 시간 종료 */
+        const end = phaseEnd(rr);
+        if (!g.over && end && Date.now() > end - 1200) finish(false);
+        else if (!g.over && (rr.lineup || []).length > 1 && blAlive(rr).length === 1 && blAlive(rr)[0] === me.id) finish(false);
+        /* 내 상태는 5초마다(변했을 때만) 공유 */
+        const sig = g.score + ":" + blHeight(g);
+        if (now - BLK.lastLive > 5000 && sig !== BLK.liveSig) { BLK.lastLive = now; BLK.liveSig = sig; blSend("bl." + rk + ".live." + me.id, { sc: g.score, h: blHeight(g), ko: false }); }
+      }
+      blDraw(ctx, g, now);
+      if (g.over || BLK.sent) {
+        ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(5, 5, 160, 320); ctx.fillStyle = g.over ? "#d2382f" : "#3fa86b"; ctx.font = "700 26px 'IBM Plex Sans KR',sans-serif"; ctx.textAlign = "center";
+        ctx.fillText(g.over ? "K.O." : "생존!", 85, 160); ctx.fillStyle = "#e7e4df"; ctx.font = "700 12px 'IBM Plex Sans KR',sans-serif"; ctx.fillText(BLK.pb ? "🏅 내 최고 기록!" : g.score + "점", 85, 185); ctx.textAlign = "left";
+      }
+      BLK.raf = requestAnimationFrame(loop);
+    };
+    BLK.raf = requestAnimationFrame(loop);
+  }
+  BLK.pbEl.textContent = "🏅 내 최고 기록 " + pbGet("blocks") + "점" + ((r.lineup || []).length < 2 ? " · 혼자 모드: 기록에 도전!" : "");
+  /* 상대 현황 (렌더마다 새로) */
+  const st = blState(r), live = st.live || {}, subs = r.subs || {};
+  BLK.opp.replaceChildren.apply(BLK.opp, (r.lineup || []).filter(function (m) { return m !== me.id; }).map(function (m) {
+    const L = live[m] || {}, s0 = subs[m], ko = (s0 && s0.ko != null) || L.ko, h0 = Math.min(BL_H, L.h || 0);
+    const bar = h("i"); bar.style.height = (h0 / BL_H * 100) + "%"; if (h0 > 14) bar.classList.add("hot");
+    return h("div", { class: "bl-o" + (ko ? " ko" : "") }, h("span", { class: "bl-ob" }, bar), h("b", { text: nickOf(m) }), h("small", { text: ko ? "K.O." : ((s0 ? s0.score : L.sc) || 0) + "점" }));
+  }));
+  if (done && !BLK.sent) BLK.sent = true;
+  return BLK.el;
+}
+["keydown", "keyup"].forEach(function (evn) {
+  document.addEventListener(evn, function (e) {
+    if (!BLK.act || !BLK.el || !document.body.contains(BLK.el) || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
+    const map = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "rot", KeyX: "rot", ArrowDown: "down", Space: "drop" }, a = map[e.code];
+    if (!a) return;
+    e.preventDefault();
+    if (evn === "keydown" && (!e.repeat || a === "left" || a === "right" || a === "down")) BLK.act(a);
+  });
+});
+PARTY.blocks = {
+  rounds: 3, qSec: 150, input: "blocks",
+  rules: ["혼자면 내 최고 점수 도전! 여럿이면 같은 순서의 블록으로 동시에 시작해요. 가로 한 줄을 꽉 채우면 지워져요.", "2줄 이상 한 번에 지우면 살아있는 상대 중 한 명에게 공격 줄이 올라가요 (2줄→1, 3줄→2, 4줄→4). 공격이 쌓였을 때 줄을 지우면 그만큼 막아요.", "블록이 꼭대기까지 차면 K.O.! 마지막까지 살아남은 사람이 1등, 나머지는 오래 버틴 순서. 시간이 끝나면 살아있는 사람끼리 점수 순.", "점점 빨라져요. 상대들의 높이와 점수가 옆에 실시간으로 보여요."],
+  makeQ: function (r) { return { key: "bl" + (r.rn || 1) + Math.random(), text: "줄을 지워 상대를 공격하라!", seed: Math.floor(Math.random() * 2147483647) }; },
+  resolve: function (r) {
+    const subs = r.subs || {}, live = blState(r).live || {};
+    const list = (r.lineup || []).map(function (m) {
+      const s0 = subs[m], L = live[m] || {};
+      return { m: m, ko: s0 ? s0.ko : (L.ko ? 0 : null), sc: s0 ? s0.score : (L.sc || 0) };
+    });
+    const better = function (a, b) {
+      const ak = a.ko == null, bk = b.ko == null;
+      if (ak !== bk) return ak ? -1 : 1;
+      if (!ak) return (b.ko - a.ko) || (b.sc - a.sc);
+      return b.sc - a.sc;
+    };
+    return { pts: rankPoints(list, better), info: { list: list.sort(better) } };
+  },
+  round: function (x) {
+    return [h("ul", { class: "pr-list" }, x.info.list.map(function (e, i) {
+      return h("li", { class: i === 0 ? "win" : "" }, h("span", { text: (i + 1) + ". " + nickOf(e.m) + " · " + (e.ko == null ? "생존" : "K.O. " + (e.ko / 1000).toFixed(0) + "초") + " · " + e.sc + "점" }), h("b", { text: "+" + (x.pts[e.m] || 0) }));
+    }))];
+  }
+};
+
+
+/* ================= 오락실 공용: 혼자도 · 여럿도 =================
+   혼자 하면 내 최고 기록 도전, 여럿이면 실시간 현황(5초마다 공유)과 공격이 오가는 배틀. */
+function pbGet(id) { try { return +localStorage.getItem("bf-pb-" + id) || 0; } catch (e) { return 0; } }
+function pbSet(id, v, lowerBetter) {
+  const old = pbGet(id), better = !old || (lowerBetter ? v < old : v > old);
+  if (better) { try { localStorage.setItem("bf-pb-" + id, String(v)); } catch (e) {} }
+  return better;
+}
+function arcOpp(r, me, fmt) {
+  const st = blState(r), live = st.live || {}, subs = r.subs || {};
+  return (r.lineup || []).filter(function (m) { return m !== me.id; }).map(function (m) {
+    const L = live[m] || {}, s0 = subs[m], pct = Math.max(0, Math.min(100, (s0 && s0.pct != null ? s0.pct : L.p) || 0));
+    const bar = h("i"); bar.style.height = pct + "%"; if (pct > 70) bar.classList.add("hot");
+    return h("div", { class: "bl-o" + ((s0 && s0.ko) || L.ko ? " ko" : "") }, h("span", { class: "bl-ob" }, bar), h("b", { text: nickOf(m) }), h("small", { text: fmt(L, s0) }));
+  });
+}
+const ARC = { key: null };
+if (EMU) window.__arcObj = function () { return ARC; };
+function arcStart(r) { return r && r.phaseAt && r.phaseAt.toMillis ? phMs(r) + 3000 : null; }
+function arcCountdown(ctx, W, H, r) {
+  const s0 = arcStart(r), left = s0 ? Math.max(1, Math.ceil((s0 - Date.now()) / 1000)) : 3;
+  ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#fff"; ctx.font = "700 44px 'IBM Plex Sans KR',sans-serif"; ctx.textAlign = "center"; ctx.fillText(String(left), W / 2, H / 2 + 14); ctx.textAlign = "left";
+}
+function arcOverlay(ctx, W, H, title, sub, col) {
+  ctx.fillStyle = "rgba(0,0,0,0.62)"; ctx.fillRect(0, 0, W, H); ctx.textAlign = "center";
+  ctx.fillStyle = col || "#3fa86b"; ctx.font = "700 26px 'IBM Plex Sans KR',sans-serif"; ctx.fillText(title, W / 2, H / 2 - 4);
+  ctx.fillStyle = "#e7e4df"; ctx.font = "700 12px 'IBM Plex Sans KR',sans-serif"; ctx.fillText(sub, W / 2, H / 2 + 22); ctx.textAlign = "left";
+}
+
+/* ---------- 주먹 합체: 같은 숫자를 밀어 합치기, 큰 숫자를 만들면 상대 판에 돌을 떨어뜨려요 ---------- */
+const MG_N = 4;
+const MG_COL = { 2: "#3a3b40", 4: "#4a4b52", 8: "#f07a1a", 16: "#e0631b", 32: "#d2382f", 64: "#b5241c", 128: "#f4d35e", 256: "#e6c34a", 512: "#d9b23a", 1024: "#8a4fc9", 2048: "#2f6fd2", 4096: "#2f9e57" };
+function mgNew(seed) {
+  const g = { b: [], score: 0, best: 0, over: false, moves: 0, rnd: mulberry32(seed >>> 0), pend: 0, msg: "", msgT: 0 };
+  for (let i = 0; i < MG_N * MG_N; i++) g.b.push(0);
+  mgSpawn(g); mgSpawn(g);
+  return g;
+}
+function mgSpawn(g) {
+  const free = []; g.b.forEach(function (v, i) { if (!v) free.push(i); });
+  if (!free.length) return false;
+  g.b[free[Math.floor(g.rnd() * free.length)]] = g.rnd() < 0.9 ? 2 : 4;
+  return true;
+}
+/* 돌(-N)은 N번 움직이면 부서져요. 돌은 밀리지도 합쳐지지도 않아요 */
+function mgMove(g, dir, onBig) {
+  const N = MG_N, before = g.b.join(",");
+  const lines = [];
+  for (let k = 0; k < N; k++) {
+    const idx = [];
+    for (let j = 0; j < N; j++) idx.push(dir === "left" ? k * N + j : dir === "right" ? k * N + (N - 1 - j) : dir === "up" ? j * N + k : (N - 1 - j) * N + k);
+    lines.push(idx);
+  }
+  lines.forEach(function (idx) {
+    /* split the line into segments separated by rocks */
+    let seg = [];
+    const flush = function () {
+      const vals = seg.map(function (i) { return g.b[i]; }).filter(function (v) { return v > 0; }), out = [];
+      for (let i = 0; i < vals.length; i++) {
+        if (i + 1 < vals.length && vals[i] === vals[i + 1]) { const v = vals[i] * 2; out.push(v); g.score += v; if (v >= 64) onBig(v); g.best = Math.max(g.best, v); i++; }
+        else out.push(vals[i]);
+      }
+      seg.forEach(function (i, n) { g.b[i] = out[n] || 0; });
+      seg = [];
+    };
+    idx.forEach(function (i) { if (g.b[i] < 0) flush(); else seg.push(i); });
+    flush();
+  });
+  if (g.b.join(",") === before) return false;
+  g.moves++;
+  g.b = g.b.map(function (v) { return v < 0 ? (v + 1 === 0 ? 0 : v + 1) : v; });
+  /* 받은 돌 떨어뜨리기 */
+  while (g.pend > 0) { const free = []; g.b.forEach(function (v, i) { if (!v) free.push(i); }); if (!free.length) break; g.b[free[Math.floor(g.rnd() * free.length)]] = -12; g.pend--; }
+  mgSpawn(g);
+  if (!mgCanMove(g)) g.over = true;
+  return true;
+}
+function mgCanMove(g) {
+  const N = MG_N;
+  for (let i = 0; i < N * N; i++) {
+    if (!g.b[i]) return true;
+    const x = i % N, y = Math.floor(i / N), v = g.b[i];
+    if (v > 0 && ((x < N - 1 && g.b[i + 1] === v) || (y < N - 1 && g.b[i + N] === v))) return true;
+  }
+  return false;
+}
+function mgDraw(ctx, g, now) {
+  const W = 300, pad = 10, cs = (W - pad * 5) / 4;
+  ctx.fillStyle = "#101012"; ctx.fillRect(0, 0, W, W);
+  g.b.forEach(function (v, i) {
+    const x = pad + (i % 4) * (cs + pad), y = pad + Math.floor(i / 4) * (cs + pad);
+    ctx.fillStyle = v < 0 ? "#2a2523" : v ? (MG_COL[v] || "#2f9e57") : "#1c1d20"; ctx.fillRect(x, y, cs, cs);
+    if (!v) return;
+    ctx.textAlign = "center"; ctx.fillStyle = v < 0 ? "#b9a89a" : v <= 4 ? "#e7e4df" : "#fff";
+    ctx.font = "700 " + (v < 0 ? 30 : v < 100 ? 30 : v < 1000 ? 25 : 20) + "px 'IBM Plex Sans KR',sans-serif";
+    ctx.fillText(v < 0 ? "🪨" : String(v), x + cs / 2, y + cs / 2 + 10);
+    if (v < 0) { ctx.font = "700 11px 'IBM Plex Sans KR',sans-serif"; ctx.fillText(String(-v), x + cs - 10, y + 14); }
+  });
+  ctx.textAlign = "left";
+  if (g.msg && now - g.msgT < 1600) { ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.fillRect(0, W - 30, W, 30); ctx.fillStyle = "#f4d35e"; ctx.font = "700 13px 'IBM Plex Sans KR',sans-serif"; ctx.textAlign = "center"; ctx.fillText(g.msg, W / 2, W - 10); ctx.textAlign = "left"; }
+}
+function mergePanel(r, me) {
+  const key = "mg:" + r.id + ":" + (r.game || 0) + ":" + (r.rn || 1), rk = blRoundKey(r), solo = (r.lineup || []).length < 2;
+  if (ARC.key !== key) {
+    if (ARC.raf) cancelAnimationFrame(ARC.raf);
+    const cv = document.createElement("canvas"); cv.className = "arc-cv"; cv.width = 600; cv.height = 600;
+    const ctx = cv.getContext("2d"); ctx.scale(2, 2);
+    const g = mgNew(r.q.seed);
+    const A = { key: key, g: g, started: false, sent: false, lastLive: 0, sig: "", seen: 0 };
+    Object.keys(ARC).forEach(function (k) { delete ARC[k]; }); Object.assign(ARC, A);
+    const finish = function (ko) {
+      if (ARC.sent || ARC.key !== key) return; ARC.sent = true;
+      blSend("bl." + rk + ".live." + me.id, { sc: g.score, p: Math.min(100, Math.round(Math.log2(Math.max(2, g.best)) / 11 * 100)), ko: !!ko, best: g.best });
+      ARC.pb = pbSet("merge", g.score);
+      pSubmit({ score: g.score, best: g.best, ko: !!ko });
+      sfx(ko ? "sad" : "ding");
+    };
+    const onBig = function (v) {
+      sfx(v >= 256 ? "fanfare" : "pop");
+      if (solo) return;
+      const n = v >= 512 ? 3 : v >= 256 ? 2 : 1, foes = blAlive(S.room || r).filter(function (m) { return m !== me.id; });
+      if (!foes.length) return;
+      const tgt = foes[Math.floor(Math.random() * foes.length)];
+      g.msg = v + " 완성! → " + nickOf(tgt) + "에게 돌 " + n + "개"; g.msgT = performance.now();
+      updateDoc(roomRef(), { ["bl." + rk + ".atk." + tgt]: increment(n), ["bl." + rk + ".by." + tgt]: me.id }).catch(function () {});
+    };
+    const act = function (d) {
+      if (!ARC.started || g.over || ARC.sent) return;
+      if (mgMove(g, d, onBig)) { sfx("click"); if (g.over) finish(true); }
+    };
+    ARC.act = act;
+    let sx = 0, sy = 0;
+    cv.addEventListener("pointerdown", function (e) { e.preventDefault(); sx = e.clientX; sy = e.clientY; });
+    cv.addEventListener("pointerup", function (e) {
+      const dx = e.clientX - sx, dy = e.clientY - sy; if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+      act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+    });
+    const btn = function (label, d) { const b = h("button", { type: "button", class: "px-btn bl-b", text: label }); b.addEventListener("pointerdown", function (e) { e.preventDefault(); act(d); }); return b; };
+    ARC.opp = h("div", { class: "bl-opp" });
+    ARC.pbEl = h("p", { class: "hint arc-pb" });
+    ARC.el = h("div", { class: "bl" }, h("div", { class: "bl-main" }, cv, ARC.opp), ARC.pbEl,
+      h("div", { class: "arc-pad" }, h("span"), btn("▲", "up"), h("span"), btn("◀", "left"), btn("▼", "down"), btn("▶", "right")),
+      h("button", { type: "button", class: "btn-sm", onclick: function () { if (ARC.started && !ARC.sent && window.confirm("지금 점수로 끝낼까요?")) finish(false); }, text: "✋ 여기서 끝내기" }),
+      h("p", { class: "hint bl-hint", text: "판을 밀거나(스와이프) 방향키/WASD. 같은 숫자가 부딪히면 합쳐져요." }));
+    const loop = function (now) {
+      if (ARC.key !== key) return;
+      const rr = S.room, s0 = arcStart(rr);
+      if (!ARC.started && s0 && Date.now() >= s0) { ARC.started = true; sfx("go"); }
+      if (ARC.started && !ARC.sent && rr) {
+        const st = blState(rr), got = ((st.atk || {})[me.id]) || 0;
+        if (got > ARC.seen) { g.pend += got - ARC.seen; ARC.seen = got; g.msg = "💥 " + nickOf((st.by || {})[me.id]) + "가 돌을 던졌어요!"; g.msgT = now; sfx("bang"); }
+        const end = phaseEnd(rr);
+        if (end && Date.now() > end - 1200) finish(false);
+        const sig = g.score + ":" + g.best;
+        if (!solo && now - ARC.lastLive > 5000 && sig !== ARC.sig) { ARC.lastLive = now; ARC.sig = sig; blSend("bl." + rk + ".live." + me.id, { sc: g.score, p: Math.min(100, Math.round(Math.log2(Math.max(2, g.best)) / 11 * 100)), ko: false, best: g.best }); }
+      }
+      mgDraw(ctx, g, now);
+      if (!ARC.started) arcCountdown(ctx, 300, 300, rr);
+      else if (ARC.sent) arcOverlay(ctx, 300, 300, g.over ? "더 못 움직여요!" : "끝!", g.score + "점 · 최고 " + g.best + (ARC.pb ? " · 🏅 내 최고 기록!" : ""), g.over ? "#d2382f" : "#3fa86b");
+      ARC.raf = requestAnimationFrame(loop);
+    };
+    ARC.raf = requestAnimationFrame(loop);
+  }
+  ARC.pbEl.textContent = "🏅 내 최고 기록 " + pbGet("merge") + "점" + (solo ? " · 혼자 모드: 기록에 도전!" : "");
+  ARC.opp.replaceChildren.apply(ARC.opp, arcOpp(r, me, function (L, s0) { return (s0 && s0.ko) || L.ko ? "막힘 · " + ((s0 ? s0.score : L.sc) || 0) : ((s0 ? s0.score : L.sc) || 0) + "점 · " + (L.best || 0); }));
+  if ((r.subs || {})[me.id] != null) ARC.sent = true;
+  return ARC.el;
+}
+
+/* ---------- 지뢰 레이스: 모두 같은 지뢰판. 먼저 다 여는 사람이 승리 ---------- */
+const MR_W = 9, MR_H = 12, MR_M = 22;
+function mrNew(seed) {
+  const rnd = mulberry32(seed >>> 0), N = MR_W * MR_H, mine = new Array(N).fill(false);
+  /* 가운데 근처는 비워서 모두 같은 곳에서 출발 */
+  const start = Math.floor(MR_H / 2) * MR_W + Math.floor(MR_W / 2), safe = {};
+  [-1, 0, 1].forEach(function (dy) { [-1, 0, 1].forEach(function (dx) { safe[start + dy * MR_W + dx] = 1; }); });
+  let placed = 0; while (placed < MR_M) { const i = Math.floor(rnd() * N); if (!mine[i] && !safe[i]) { mine[i] = true; placed++; } }
+  const g = { mine: mine, open: new Array(N).fill(false), flag: new Array(N).fill(false), boom: -1, freeze: 0, hits: 0, done: false, msg: "", msgT: 0 };
+  g.num = mine.map(function (_, i) { return mrNb(i).filter(function (j) { return mine[j]; }).length; });
+  mrOpen(g, start);
+  return g;
+}
+function mrNb(i) { const x = i % MR_W, y = Math.floor(i / MR_W), out = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < MR_W && ny < MR_H) out.push(ny * MR_W + nx); } return out; }
+function mrOpen(g, i) {
+  const st = [i];
+  while (st.length) { const k = st.pop(); if (g.open[k] || g.flag[k]) continue; g.open[k] = true; if (!g.num[k] && !g.mine[k]) mrNb(k).forEach(function (j) { if (!g.open[j]) st.push(j); }); }
+}
+function mrPct(g) { const safeN = MR_W * MR_H - MR_M; let n = 0; g.open.forEach(function (o, i) { if (o && !g.mine[i]) n++; }); return Math.round(n / safeN * 100); }
+const MR_NUMC = ["", "#6ec6f0", "#3fa86b", "#d2382f", "#8a4fc9", "#f07a1a", "#2f9e57", "#e7e4df", "#8e8b86"];
+function mrDraw(ctx, g, now) {
+  const cs = 30, W = MR_W * cs, H = MR_H * cs;
+  ctx.fillStyle = "#101012"; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = "center"; ctx.font = "700 16px 'IBM Plex Sans KR',sans-serif";
+  for (let i = 0; i < MR_W * MR_H; i++) {
+    const x = (i % MR_W) * cs, y = Math.floor(i / MR_W) * cs;
+    if (g.open[i]) {
+      ctx.fillStyle = g.mine[i] ? "#5a1410" : "#1c1d20"; ctx.fillRect(x + 1, y + 1, cs - 2, cs - 2);
+      if (g.mine[i]) ctx.fillText("💥", x + cs / 2, y + cs / 2 + 6);
+      else if (g.num[i]) { ctx.fillStyle = MR_NUMC[g.num[i]]; ctx.fillText(String(g.num[i]), x + cs / 2, y + cs / 2 + 6); }
+    } else {
+      ctx.fillStyle = "#34353b"; ctx.fillRect(x + 1, y + 1, cs - 2, cs - 2); ctx.fillStyle = "rgba(255,255,255,0.07)"; ctx.fillRect(x + 1, y + 1, cs - 2, 4);
+      if (g.flag[i]) ctx.fillText("🚩", x + cs / 2, y + cs / 2 + 6);
+      if (g.done && g.mine[i] && !g.flag[i]) ctx.fillText("💣", x + cs / 2, y + cs / 2 + 6);
+    }
+  }
+  ctx.textAlign = "left";
+  if (now < g.freeze) { ctx.fillStyle = "rgba(90,20,16,0.55)"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#fff"; ctx.font = "700 22px 'IBM Plex Sans KR',sans-serif"; ctx.textAlign = "center"; ctx.fillText("쾅! " + Math.ceil((g.freeze - now) / 1000) + "초 기절", W / 2, H / 2); ctx.textAlign = "left"; }
+}
+function minePanel(r, me) {
+  const key = "mr:" + r.id + ":" + (r.game || 0) + ":" + (r.rn || 1), rk = blRoundKey(r), solo = (r.lineup || []).length < 2;
+  if (ARC.key !== key) {
+    if (ARC.raf) cancelAnimationFrame(ARC.raf);
+    const W = MR_W * 30, H = MR_H * 30;
+    const cv = document.createElement("canvas"); cv.className = "arc-cv mr"; cv.width = W * 2; cv.height = H * 2;
+    const ctx = cv.getContext("2d"); ctx.scale(2, 2);
+    const g = mrNew(r.q.seed);
+    Object.keys(ARC).forEach(function (k) { delete ARC[k]; });
+    Object.assign(ARC, { key: key, g: g, started: false, sent: false, lastLive: 0, sig: "", flagMode: false, t0: 0 });
+    const finish = function () {
+      if (ARC.sent || ARC.key !== key) return; ARC.sent = true; g.done = true;
+      const ms = ARC.t0 ? Math.round(performance.now() - ARC.t0) : 0, pct = mrPct(g), clear = pct >= 100;
+      blSend("bl." + rk + ".live." + me.id, { p: pct, t: clear ? ms : 0, ko: false });
+      ARC.pb = clear && pbSet("mines", ms, true);
+      pSubmit({ pct: pct, ms: clear ? ms : null, hits: g.hits });
+      sfx(clear ? "fanfare" : "ding");
+    };
+    const tap = function (i, flag) {
+      if (!ARC.started || ARC.sent || performance.now() < g.freeze || g.open[i]) return;
+      if (flag || ARC.flagMode) { g.flag[i] = !g.flag[i]; sfx("click"); return; }
+      if (g.flag[i]) return;
+      if (g.mine[i]) { g.open[i] = true; g.hits++; g.freeze = performance.now() + 5000; sfx("bang"); return; }
+      mrOpen(g, i); sfx("pop");
+      if (mrPct(g) >= 100) finish();
+    };
+    const at = function (e) { const b = cv.getBoundingClientRect(); const x = Math.floor((e.clientX - b.left) / b.width * MR_W), y = Math.floor((e.clientY - b.top) / b.height * MR_H); return x >= 0 && y >= 0 && x < MR_W && y < MR_H ? y * MR_W + x : -1; };
+    let pressT = 0, pressI = -1, longDone = false;
+    cv.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    cv.addEventListener("pointerdown", function (e) {
+      e.preventDefault(); const i = at(e); if (i < 0) return;
+      if (e.button === 2) { tap(i, true); return; }
+      pressI = i; longDone = false; clearTimeout(pressT);
+      pressT = setTimeout(function () { longDone = true; tap(pressI, true); if (navigator.vibrate) navigator.vibrate(30); }, 380);   /* 길게 누르면 깃발 */
+    });
+    cv.addEventListener("pointerup", function (e) { clearTimeout(pressT); if (e.button === 2 || longDone || pressI < 0) return; const i = at(e); if (i === pressI) tap(i, false); pressI = -1; });
+    cv.addEventListener("pointerleave", function () { clearTimeout(pressT); pressI = -1; });
+    const flagBtn = h("button", { type: "button", class: "px-btn", text: "🚩 깃발 모드: 끔", onclick: function () { ARC.flagMode = !ARC.flagMode; flagBtn.textContent = "🚩 깃발 모드: " + (ARC.flagMode ? "켬" : "끔"); flagBtn.classList.toggle("go-btn", ARC.flagMode); } });
+    ARC.opp = h("div", { class: "bl-opp" });
+    ARC.pbEl = h("p", { class: "hint arc-pb" });
+    ARC.el = h("div", { class: "bl" }, h("div", { class: "bl-main" }, cv, ARC.opp), ARC.pbEl, flagBtn,
+      h("p", { class: "hint", text: "칸을 누르면 열기, 길게 누르거나(PC는 오른쪽 클릭) 깃발. 지뢰를 밟으면 5초 기절!" }));
+    const loop = function (now) {
+      if (ARC.key !== key) return;
+      const rr = S.room, s0 = arcStart(rr);
+      if (!ARC.started && s0 && Date.now() >= s0) { ARC.started = true; ARC.t0 = now; sfx("go"); }
+      if (ARC.started && !ARC.sent && rr) {
+        const end = phaseEnd(rr);
+        if (end && Date.now() > end - 1200) finish();
+        const sig = String(mrPct(g));
+        if (!solo && now - ARC.lastLive > 4000 && sig !== ARC.sig) { ARC.lastLive = now; ARC.sig = sig; blSend("bl." + rk + ".live." + me.id, { p: mrPct(g), ko: false }); }
+      }
+      mrDraw(ctx, g, now);
+      if (!ARC.started) arcCountdown(ctx, W, H, rr);
+      else if (ARC.sent) { const pct = mrPct(g); arcOverlay(ctx, W, H, pct >= 100 ? "클리어!" : pct + "%", pct >= 100 ? ((performance.now() - ARC.t0) / 1000).toFixed(1) + "초" + (ARC.pb ? " · 🏅 내 최고 기록!" : "") : "시간 종료", pct >= 100 ? "#3fa86b" : "#f4d35e"); }
+      ARC.raf = requestAnimationFrame(loop);
+    };
+    ARC.raf = requestAnimationFrame(loop);
+  }
+  const pb = pbGet("mines");
+  ARC.pbEl.textContent = "🏅 내 최고 기록 " + (pb ? (pb / 1000).toFixed(1) + "초" : "없음") + (solo ? " · 혼자 모드: 기록에 도전!" : " · 지뢰 " + MR_M + "개");
+  ARC.opp.replaceChildren.apply(ARC.opp, arcOpp(r, me, function (L, s0) { return s0 && s0.ms ? "클리어 " + (s0.ms / 1000).toFixed(0) + "초" : (L.p || 0) + "%"; }));
+  if ((r.subs || {})[me.id] != null) ARC.sent = true;
+  return ARC.el;
+}
+["keydown"].forEach(function (evn) {
+  document.addEventListener(evn, function (e) {
+    if (!ARC.act || !ARC.el || !document.body.contains(ARC.el) || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
+    const map = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", KeyA: "left", KeyD: "right", KeyW: "up", KeyS: "down" }, a = map[e.code];
+    if (!a) return; e.preventDefault(); if (!e.repeat) ARC.act(a);
+  });
+});
+Object.assign(PARTY, {
+  merge: {
+    rounds: 3, qSec: 120, input: "merge",
+    rules: ["판을 밀면 모든 숫자가 그쪽으로 미끄러지고, 같은 숫자끼리 부딪히면 합쳐져요 (2+2=4, 4+4=8…).", "혼자면 내 최고 점수 도전! 여럿이면 2분 동안 점수 대결.", "64 이상을 만들면 상대 판에 🪨 돌을 던져요(256↑ 2개, 512↑ 3개). 돌은 밀리지 않고 12번 움직이면 부서져요.", "더 움직일 수 없으면 그대로 끝. 점수 순으로 순위."],
+    makeQ: function (r) { return { key: "mg" + (r.rn || 1) + Math.random(), text: "같은 숫자를 합쳐라!", seed: Math.floor(Math.random() * 2147483647) }; },
+    resolve: function (r) {
+      const subs = r.subs || {}, live = blState(r).live || {};
+      const list = (r.lineup || []).map(function (m) { const s0 = subs[m], L = live[m] || {}; return { m: m, v: s0 ? s0.score : (L.sc || 0), best: s0 ? s0.best : (L.best || 0) }; });
+      const better = function (a, b) { return b.v - a.v || b.best - a.best; };
+      return { pts: rankPoints(list, better), info: { list: list.sort(better) } };
+    },
+    round: function (x) { return [h("ul", { class: "pr-list" }, x.info.list.map(function (e, i) { return h("li", { class: i === 0 ? "win" : "" }, h("span", { text: (i + 1) + ". " + nickOf(e.m) + " · " + e.v + "점 · 최고 숫자 " + e.best }), h("b", { text: "+" + (x.pts[e.m] || 0) })); }))]; }
+  },
+  mines: {
+    rounds: 3, qSec: 180, input: "mines",
+    rules: ["모두 똑같은 지뢰판(9×12, 지뢰 22개)으로 동시에 출발! 숫자는 주변 8칸의 지뢰 수예요.", "칸을 눌러 열고, 지뢰라고 생각되는 칸은 길게 눌러(PC는 오른쪽 클릭) 깃발.", "지뢰를 밟으면 탈락은 아니지만 5초 동안 기절해요.", "혼자면 클리어 시간 기록 도전. 여럿이면 먼저 다 연 순서대로, 못 연 사람은 연 비율 순."],
+    makeQ: function (r) { return { key: "mr" + (r.rn || 1) + Math.random(), text: "지뢰를 피해 먼저 다 열어라!", seed: Math.floor(Math.random() * 2147483647) }; },
+    resolve: function (r) {
+      const subs = r.subs || {}, live = blState(r).live || {};
+      const list = (r.lineup || []).map(function (m) { const s0 = subs[m], L = live[m] || {}; return { m: m, ms: s0 && s0.ms ? s0.ms : null, pct: s0 ? s0.pct : (L.p || 0), hits: s0 ? s0.hits : 0 }; });
+      const better = function (a, b) { const ac = a.ms != null, bc = b.ms != null; if (ac !== bc) return ac ? -1 : 1; if (ac) return a.ms - b.ms; return b.pct - a.pct || a.hits - b.hits; };
+      return { pts: rankPoints(list, better), info: { list: list.sort(better) } };
+    },
+    round: function (x) { return [h("ul", { class: "pr-list" }, x.info.list.map(function (e, i) { return h("li", { class: i === 0 ? "win" : "" }, h("span", { text: (i + 1) + ". " + nickOf(e.m) + " · " + (e.ms != null ? "클리어 " + (e.ms / 1000).toFixed(1) + "초" : e.pct + "%") + (e.hits ? " · 💥" + e.hits : "") }), h("b", { text: "+" + (x.pts[e.m] || 0) })); }))]; }
+  }
+});
+
 function partyDef(r) { return r && PARTY[r.type]; }
 function partyRounds(r) { const d = PARTY[r.type]; if (d.roundsFor) return d.roundsFor(r); if (d.fixedRounds) return d.rounds; return [3, 5, 7].indexOf(r.prounds) >= 0 ? r.prounds : d.rounds; }
 async function pStart() {
@@ -5218,7 +5763,7 @@ async function pStart() {
       const base = Object.assign({}, r, { lineup: lineup, hist: [], rn: 1, ext: {} });
       const game = (r.game || 0) + 1;
       sysMsg(tx, { game: game }, g.icon + " " + g.name + " 시작! " + partyRounds(r) + "라운드");
-      tx.update(roomRef(), nextPhase(r, { status: "q", lineup: lineup, rn: 1, total: partyRounds(r), q: d.makeQ(base), subs: {}, subT: {}, scores: {}, hist: [], ext: {}, game: game, startedAt: serverTimestamp() }));
+      tx.update(roomRef(), nextPhase(r, { status: "q", lineup: lineup, rn: 1, total: partyRounds(r), q: d.makeQ(base), subs: {}, subT: {}, scores: {}, hist: [], ext: {}, bl: {}, game: game, startedAt: serverTimestamp() }));
     });
   } catch (e) {
     if (e && e.code === "few") toast(e.n + "명 이상 모여야 시작할 수 있어요.");
@@ -5486,6 +6031,9 @@ function screenPartyRoom(r) {
       }));
       else if (IN === "memory") input = memoryPanel(r, me);
       else if (IN === "art") input = mine != null && !(PAD.key === artRk(r) && PAD.sent) ? h("div", { class: "rf-pad done", text: "제출 완료! 다른 사람을 기다려요" }) : sd.panel(r, me);
+      else if (IN === "blocks") input = blocksPanel(r, me);
+      else if (IN === "merge") input = mergePanel(r, me);
+      else if (IN === "mines") input = minePanel(r, me);
       else if (IN === "board") input = boardPanel(r);
       else if (IN === "battleship") input = battleshipPanel(r);
       else if (IN === "numtile") input = numtilePanel(r);
@@ -5515,7 +6063,7 @@ function screenPartyRoom(r) {
         sd !== d && sd.extra ? sd.extra(r) : null,
         (q.ev || r.type) === "typing" && !(subs[me && me.id] != null) && LP.state === "type" ? h("p", { class: "type-src", text: q.text }) : null,
         input,
-        r.type === "croc" || r.type === "pirate" || r.type === "hotbomb" || IN === "reflex" || d.turn || ["taboo", "yacht", "baseball", "territory"].indexOf(q.ev || r.type) >= 0 ? null : h("p", { class: "hint", text: "제출 " + doneN + " / " + expected.length + " · 다른 사람 선택은 결과 때 공개돼요" }));
+        r.type === "croc" || r.type === "pirate" || r.type === "hotbomb" || IN === "reflex" || d.turn || ["taboo", "yacht", "baseball", "territory", "blocks", "merge", "mines"].indexOf(q.ev || r.type) >= 0 ? null : h("p", { class: "hint", text: "제출 " + doneN + " / " + expected.length + " · 다른 사람 선택은 결과 때 공개돼요" }));
     } else if (r.status === "v") {
       const cands = r.cands || [], myVote = me ? (r.votes || {})[me.id] : undefined, canVote = me && pVoters(r).indexOf(me.id) >= 0;
       const vdone = pVoters(r).filter(function (m) { return (r.votes || {})[m] != null; }).length;
@@ -5543,7 +6091,7 @@ function screenPartyRoom(r) {
         x ? d.round(x, r) : null,
         d.noScore ? null : h("details", { class: "guide", open: true }, h("summary", { text: "누적 점수" }), h("div", { class: "guide-body" }, scoreBoard(r))));
     }
-    if (r.status === "q" && ["art", "board", "battleship", "numtile", "onecard", "yacht", "territory"].indexOf(q.input || d.input) >= 0) stage.classList.add("hide-m");
+    if (r.status === "q" && ["blocks", "merge", "mines", "art", "board", "battleship", "numtile", "onecard", "yacht", "territory"].indexOf(q.input || d.input) >= 0) stage.classList.add("hide-m");
     body = [stage, panel];
   }
   return h("section", { class: "screen room" }, back, head, body, partyChat(r, me));
@@ -5562,7 +6110,7 @@ function partyChat(r, me) {
     S.drafts["chat-text"] = ""; inp.value = "";
     try { await sendMsg("chat", t); if (r.type === "taboo") await tabooCheck(t); render(); } catch (e) { toast(errText(e)); }
   });
-  const action = r.status === "q" && ["art"].indexOf((r.q && r.q.input) || (PARTY[r.type] || {}).input) >= 0 && !(r.type === "montage" || (r.type === "telephone" && r.q.input !== "art"));
+  const action = r.status === "q" && ["blocks", "merge", "mines", "art"].indexOf((r.q && r.q.input) || (PARTY[r.type] || {}).input) >= 0 && !(r.type === "montage" || (r.type === "telephone" && r.q.input !== "art"));
   return h("div", { class: "field dock" + (r.type === "reflex" && r.status === "q" ? " slim" : "") + (action ? " slim drawer" : "") }, h("div", { class: "field-label", text: "대화" }), log, f);
 }
 

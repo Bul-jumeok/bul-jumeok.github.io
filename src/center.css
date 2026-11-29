@@ -306,3 +306,25 @@
 .vol-num { font-family: var(--font-mono); font-size: 12px; text-align: right; }
 .vol-row input[type=range] { width: 100%; accent-color: var(--red); height: 28px; }
 .vol-hint { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
+
+/* ---------- 불주먹 블록 ---------- */
+.bl { display: grid; gap: 8px; justify-items: center; }
+.bl-main { display: flex; gap: 8px; align-items: flex-start; justify-content: center; width: 100%; }
+.bl-cv { width: min(100%, 290px); aspect-ratio: 260 / 330; border: 1px solid var(--line); background: #101012; touch-action: none; }
+.bl-opp { display: grid; gap: 6px; min-width: 64px; }
+.bl-o { display: grid; grid-template-columns: 10px 1fr; column-gap: 6px; align-items: center; font-size: 12px; }
+.bl-o b { font-weight: 600; } .bl-o small { grid-column: 2; color: var(--muted); font-size: 11px; }
+.bl-ob { grid-row: span 2; width: 10px; height: 34px; background: var(--raised); border: 1px solid var(--line); position: relative; }
+.bl-ob i { position: absolute; left: 0; right: 0; bottom: 0; background: #3fa86b; } .bl-ob i.hot { background: var(--red); }
+.bl-o.ko { opacity: 0.45; } .bl-o.ko small { color: var(--red); }
+.bl-ctl { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: min(100%, 360px); }
+.bl-b { min-height: 52px; font-size: 18px; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+@media (hover: hover) and (pointer: fine) { .bl-b { min-height: 40px; font-size: 15px; } }
+@media (max-width: 959px) { .bl-hint { display: none; } }
+.arc-cv { width: min(100%, 300px); aspect-ratio: 1; border: 1px solid var(--line); background: #101012; touch-action: none; user-select: none; -webkit-user-select: none; }
+.arc-cv.mr { aspect-ratio: 9 / 12; width: min(100%, 270px); }
+.arc-pad { display: grid; grid-template-columns: repeat(3, 64px); gap: 6px; }
+.arc-pb { margin: 0; color: #f4d35e; }
+.bl-main > canvas { flex: 1 1 auto; min-width: 0; }
+.bl-opp { flex: 0 0 auto; max-width: 84px; overflow: hidden; }
+.bl-o b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
