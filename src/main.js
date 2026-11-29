@@ -2125,6 +2125,29 @@ async function sendInvite(r, mid) {
 function inviteButton(r) {
   return h("button", { type: "button", class: "invite-btn", onclick: function () { S.inviteOpen = !S.inviteOpen; render(); }, text: "📨 초대" });
 }
+/* 앱을 안 켠 사람도: 카톡 등으로 링크 보내기. 링크를 누르면 바로 그 방에 참가 */
+function inviteLink(r) { return location.origin + location.pathname + "?join=" + encodeURIComponent(r.id) + "#room-" + r.id; }
+function inviteText(r) {
+  const me = meMember(), g = REG_BY[r.type || "liar"];
+  return "[불주먹 비밀본부] " + (me ? me.nick : "조직원") + "님이 " + (g ? g.icon + " " : "") + GAME_NAME_OF(r.type) + " 방으로 초대했어요! 👊 링크를 누르면 바로 들어와요.";
+}
+async function shareInvite(r) {
+  const url = inviteLink(r), text = inviteText(r);
+  if (navigator.share) {
+    try { await navigator.share({ title: "불주먹 비밀본부 초대", text: text, url: url }); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(text + "\n" + url); toast("초대 링크를 복사했어요. 카톡방에 붙여넣어 주세요!"); }
+  catch (e) { S.inviteLinkShown = true; render(); }
+}
+function inviteShareBox(r) {
+  const link = h("input", { type: "text", class: "inv-link", readonly: true, value: inviteLink(r), "aria-label": "초대 링크" });
+  link.addEventListener("focus", function () { link.select(); });
+  return h("div", { class: "inv-share" },
+    h("button", { type: "button", class: "save inv-kakao", onclick: function () { shareInvite(r); }, text: "💬 카톡으로 초대 링크 보내기" }),
+    S.inviteLinkShown ? h("div", null, h("p", { class: "hint", text: "아래 링크를 길게 눌러 복사한 뒤 카톡방에 붙여넣어 주세요." }), link) : null,
+    h("p", { class: "hint", text: "앱을 꺼 둔 사람도 링크를 누르면 바로 이 방에 들어와요." }));
+}
 function inviteSheet(r) {
   const me = meMember(); if (!me) return null;
   watchPresence(true);
@@ -2132,7 +2155,7 @@ function inviteSheet(r) {
   const others = S.members.filter(function (m) { return m.id !== me.id && (r.players || []).indexOf(m.id) < 0; })
     .map(function (m) { return { m: m, p: presenceOf(m.id) }; })
     .sort(function (a, b) { const w = { on: 0, wait: 1, play: 2, off: 3 }; return w[a.p.state] - w[b.p.state]; });
-  const close = function () { S.inviteOpen = false; render(); };
+  const close = function () { S.inviteOpen = false; S.inviteLinkShown = false; render(); };
   const sheet = h("div", { class: "inv-sheet", role: "dialog", "aria-label": "초대하기" },
     h("div", { class: "inv-box px-win" },
       h("div", { class: "px-bar" }, h("span", { text: "📨 이 방으로 초대하기" }), h("button", { type: "button", class: "inv-x", onclick: close, "aria-label": "닫기", text: "✕" })),
@@ -2143,7 +2166,8 @@ function inviteSheet(r) {
           h("span", { class: "inv-name" }, h("b", { text: x.m.nick }), h("small", { text: x.p.state === "play" && x.p.game ? GAME_NAME_OF(x.p.game) + " 중" : label[x.p.state] })),
           h("button", { type: "button", class: "btn-sm" + (sent ? "" : " go"), onclick: function () { sendInvite(r, x.m.id); }, text: sent ? "다시 보내기" : "초대" }));
       })) : h("p", { class: "note", text: "조직원이 모두 이 방에 있어요!" }),
-      h("p", { class: "hint", text: "초대받은 사람은 본부 어디에 있든 바로 알림이 떠요. 앱을 열어 두고 있어야 받을 수 있어요." })));
+      h("p", { class: "hint", text: "위 목록으로 보낸 초대는 앱을 열어 둔 사람에게 바로 알림이 떠요." }),
+      inviteShareBox(r)));
   sheet.addEventListener("click", function (e) { if (e.target === sheet) close(); });
   return sheet;
 }
@@ -2179,6 +2203,33 @@ function inviteBanner() {
       go("room-" + x.r.id);
     }, text: "입장" }),
     h("button", { type: "button", class: "btn-sm", onclick: function () { dismissInvite(x); updateDoc(doc(db, "rooms", x.r.id), { ["invites." + me.id]: deleteField() }).catch(function () {}); render(); }, text: "다음에" }));
+}
+/* ?join=<방> 링크로 열면: 카톡 안 브라우저면 휴대폰 기본 브라우저로 옮기고, 신원이 정해지면 그 방에 자동 참가 */
+const JOIN = { id: null };
+(function () {
+  let id = null;
+  try { id = new URLSearchParams(location.search).get("join"); } catch (e) {}
+  if (!id || !/^[A-Za-z0-9_-]{1,40}$/.test(id)) return;
+  JOIN.id = id;
+  if (currentRoute() !== "room-" + id) location.hash = "room-" + id;
+  if (IS_KAKAO) {
+    let tried = false;
+    try { tried = sessionStorage.getItem("bf-ext-" + id) === "1"; sessionStorage.setItem("bf-ext-" + id, "1"); } catch (e) {}
+    if (!tried) location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+  }
+})();
+function joinFromLink() {
+  if (!JOIN.id) return;
+  const r = S.room, me = meMember();
+  const clear = function () { JOIN.id = null; try { const q = new URLSearchParams(location.search); q.delete("join"); const qs = q.toString(); history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash); } catch (e) {} };
+  if (S.roomMissing && S.roomId === JOIN.id) { clear(); return; }
+  if (!me || !r || r.id !== JOIN.id) return;
+  const id = JOIN.id; clear();
+  if ((r.players || []).indexOf(me.id) >= 0) return;
+  if (r.status === "lobby") {
+    updateDoc(doc(db, "rooms", id), { players: arrayUnion(me.id), ["invites." + me.id]: deleteField() })
+      .then(function () { sfx("ding"); toast("초대받은 방에 들어왔어요!"); }).catch(function (e) { toast(errText(e)); });
+  } else toast("이미 게임이 시작된 방이에요. 끝나면 ‘이 방에 참가하기’를 눌러 주세요.");
 }
 const invBar = h("div", { class: "inv-bar" });
 document.body.appendChild(invBar);
@@ -7520,6 +7571,7 @@ function draw() {
   if (r !== lastRoute && view.classList) view.classList.add("enter");
   main.replaceChildren(view);
   invBar.replaceChildren.apply(invBar, [inviteBanner()].filter(Boolean));
+  joinFromLink();
   cmtSweep();
   requestAnimationFrame(fitBubbles);
   bgmSet(bgmMoodFor());
