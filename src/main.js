@@ -753,7 +753,20 @@ function tsMs(t) { return t && t.toMillis ? t.toMillis() : 0; }
    so a device that runs ahead would end every turn early for everyone. Measure the gap against server time
    (from our own room heartbeat) and read every phase start in this device's clock. off = server - local. */
 const CLK = { off: 0, sentAt: 0, best: Infinity };
-function phMs(r) { return r.phaseAt.toMillis() - (S.roomPending ? 0 : CLK.off); }
+/* 단계 시작 시각(서버 시간)을 이 기기 시계로 바꾼다.
+   내가 방금 보낸 답·접속 신호가 아직 저장 중이어도 단계 시작 시각은 서버 값 그대로라서 보정해야 한다.
+   보정을 빼는 건 이 기기가 방금 새 단계를 만들어 시작 시각이 아직 '추정값'일 때뿐. */
+const PHC = { room: null, at: 0, seen: {} };
+function phMs(r) {
+  const t = r.phaseAt.toMillis();
+  return S.roomPending && t !== PHC.at ? t : t - CLK.off;
+}
+/* 이 기기가 그 단계를 처음 본 때부터도 시간이 거의 다 지나야 시간 끝 처리를 한다 (시계가 이상한 기기가 문제를 일찍 끝내지 못하게) */
+function phSeenOk(r, total) {
+  const k = r.id + ":" + r.phase, first = PHC.seen[k];
+  if (!first) { PHC.seen[k] = Date.now(); return false; }
+  return Date.now() - first >= total - 3000;
+}
 function clockSample(r) {
   if (!CLK.sentAt || !r || !r.seen) return;
   const mine = r.seen[myUid()], t = mine && mine.t && mine.t.toMillis ? mine.t.toMillis() : 0;
@@ -821,7 +834,8 @@ function watchRoom(id) {
     const prev = S.room;
     S.room = snap.exists() ? Object.assign({ id: snap.id }, snap.data({ serverTimestamps: "estimate" })) : null;
     S.roomPending = snap.metadata.hasPendingWrites;
-    if (!S.roomPending) clockSample(S.room);
+    if (S.room && S.room.phase != null) { const k = S.room.id + ":" + S.room.phase; if (!PHC.seen[k]) PHC.seen[k] = Date.now(); }
+    if (!S.roomPending) { clockSample(S.room); PHC.at = S.room && S.room.phaseAt && S.room.phaseAt.toMillis ? S.room.phaseAt.toMillis() : 0; }
     sfxRoom(prev, S.room);
     S.roomMissing = !snap.exists(); render();
   }));
@@ -2625,7 +2639,7 @@ setInterval(function () {
     el.classList.toggle("low", sec <= 10);
   });
   const key = r.id + ":" + r.phase;
-  if (left < -GRACE_MS && lastTimeoutKey !== key && S.user) {
+  if (left < -GRACE_MS && lastTimeoutKey !== key && S.user && phSeenOk(r, total)) {
     lastTimeoutKey = key;
     onTimeout(r).catch(function () {});
   }
@@ -3949,13 +3963,13 @@ function hintStep(r, every, max) {
 }
 Object.assign(PARTY, {
   ox: {
-    rounds: 7, qSec: 12, input: "choice", rules: ["문장이 맞으면 O, 틀리면 X. 12초 안에 골라요.", "맞히면 50점 + 빠를수록 최대 50점, 가장 먼저 맞히면 +20점.", "정답과 함께 해설이 나와요."],
+    rounds: 7, qSec: 15, input: "choice", rules: ["문장이 맞으면 O, 틀리면 X. 15초 안에 골라요.", "맞히면 50점 + 빠를수록 최대 50점, 가장 먼저 맞히면 +20점.", "정답과 함께 해설이 나와요."],
     makeQ: function (r) { const x = freshFrom(OX_Q, r, function (q) { return q.q; }); return { key: x.q, text: x.q, opts: ["⭕  O", "❌  X"], ans: x.a ? 0 : 1, why: x.x }; },
     resolve: function (r) { const q = quizPts(r, function (v) { return v === r.q.ans; }); return { pts: q.pts, info: {} }; },
     round: function (x, r) { return quizRound(x, r, x.q.ans === 0 ? "O" : "X", h("p", { class: "note", text: "💡 " + x.q.why })); }
   },
   chosung: {
-    rounds: 7, qSec: 25, input: "text", rules: ["초성과 주제를 보고 단어를 맞혀요. 25초.", "맞히면 50점 + 빠를수록 최대 50점, 1등은 +20점.", "10초가 지나면 첫 글자가 공개돼요. 답은 마감 전까지 고칠 수 있어요."],
+    rounds: 7, qSec: 30, input: "text", rules: ["초성과 주제를 보고 단어를 맞혀요. 30초.", "맞히면 50점 + 빠를수록 최대 50점, 1등은 +20점.", "10초가 지나면 첫 글자가 공개돼요. 답은 마감 전까지 고칠 수 있어요."],
     makeQ: function (r) { const x = freshFrom(CHOSUNG_Q, r, function (q) { return q.a; }); return { key: x.a, text: chosungOf(x.a), cat: x.c, ans: x.a }; },
     resolve: function (r) { const q = quizPts(r, function (v) { return ansOk(v, r.q.ans); }); return { pts: q.pts, info: {} }; },
     round: function (x, r) { return quizRound(x, r, x.q.ans); },
@@ -3968,13 +3982,13 @@ Object.assign(PARTY, {
     round: function (x, r) { return quizRound(x, r, x.q.opts[x.q.ans]); }
   },
   proverb: {
-    rounds: 7, qSec: 20, input: "text", rules: ["속담·관용구의 앞부분을 보고 뒷부분을 입력해요. 20초.", "띄어쓰기는 무시해요. 맞히면 50점 + 속도 보너스."],
+    rounds: 7, qSec: 30, input: "text", rules: ["속담·관용구의 앞부분을 보고 뒷부분을 입력해요. 30초.", "띄어쓰기는 무시해요. 맞히면 50점 + 속도 보너스."],
     makeQ: function (r) { const x = freshFrom(PROVERB_Q, r, function (q) { return q.q; }); return { key: x.q, text: "“" + x.q + " ______”", ans: x.a, alt: x.alt || [] }; },
     resolve: function (r) { const q = quizPts(r, function (v) { return ansOk(v, r.q.ans, r.q.alt); }); return { pts: q.pts, info: {} }; },
     round: function (x, r) { return quizRound(x, r, x.q.ans); }
   },
   movie: {
-    rounds: 5, qSec: 30, input: "text", rules: ["힌트가 10초마다 하나씩, 3개까지 열려요.", "영화 제목을 맞혀요(띄어쓰기 무시). 빨리 맞힐수록 고득점."],
+    rounds: 5, qSec: 40, input: "text", rules: ["힌트가 10초마다 하나씩, 3개까지 열려요. 마지막 힌트 뒤 20초 더.", "영화 제목을 맞혀요(띄어쓰기 무시). 빨리 맞힐수록 고득점."],
     makeQ: function (r) { const x = freshFrom(MOVIE_Q, r, function (q) { return q.a; }); return { key: x.a, text: "이 영화는?", hints: x.h, ans: x.a, alt: x.alt || [] }; },
     resolve: function (r) { const q = quizPts(r, function (v) { return ansOk(v, r.q.ans, r.q.alt); }); return { pts: q.pts, info: {} }; },
     round: function (x, r) { return quizRound(x, r, x.q.ans); },
