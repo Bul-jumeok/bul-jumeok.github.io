@@ -2639,7 +2639,7 @@ setInterval(function () {
     el.classList.toggle("low", sec <= 10);
   });
   const key = r.id + ":" + r.phase;
-  if (left < -GRACE_MS && lastTimeoutKey !== key && S.user && phSeenOk(r, total)) {
+  if (left < -(r.status === "rr" ? 300 : GRACE_MS) && lastTimeoutKey !== key && S.user && phSeenOk(r, total)) {
     lastTimeoutKey = key;
     onTimeout(r).catch(function () {});
   }
@@ -3976,7 +3976,7 @@ Object.assign(PARTY, {
     extra: function (r) { const k = hintStep(r, 10000, 1); return h("p", { class: "pq-hint", text: "주제: " + r.q.cat + (k ? " · 첫 글자 ‘" + Array.from(r.q.ans)[0] + "’" : "") + " · " + Array.from(r.q.ans).length + "글자" }); }
   },
   trivia: {
-    rounds: 7, qSec: 15, input: "choice", rules: ["보기 4개 중 정답을 골라요. 15초.", "맞히면 50점 + 빠를수록 최대 50점, 1등은 +20점."],
+    rounds: 7, qSec: 15, rrSec: 4, input: "choice", rules: ["보기 4개 중 정답을 골라요. 15초. 정답 공개 4초 뒤 다음 문제.", "맞히면 50점 + 빠를수록 최대 50점, 1등은 +20점."],
     makeQ: function (r) { const x = freshFrom(TRIVIA_Q, r, function (q) { return q.q; }); return { key: x.q, text: "[" + x.c + "] " + x.q, opts: x.o, ans: x.a }; },
     resolve: function (r) { const q = quizPts(r, function (v) { return v === r.q.ans; }); return { pts: q.pts, info: {} }; },
     round: function (x, r) { return quizRound(x, r, x.q.opts[x.q.ans]); }
