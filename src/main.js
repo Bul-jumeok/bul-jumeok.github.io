@@ -2590,7 +2590,7 @@ const GRACE_MS = 1500;
 let lastTimeoutKey = "";
 function durOf(r) {
   if (r && PARTY[r.type]) {
-    if (r.status === "rr") return FAST ? 2 : (PARTY[r.type].rrSec || 8);
+    if (r.status === "rr") return FAST ? 2 : (PARTY[r.type].rrSec || (REG_BY[r.type] && REG_BY[r.type].cat === "quiz" ? 5 : 8));   /* 퀴즈방: 정답 공개 5초 뒤 다음 문제 */
     if (r.status === "v") return FAST ? Math.max(3, Math.round((PARTY[r.type].vSec || 20) / FAST)) : (PARTY[r.type].vSec || 20);
     if (r.status !== "q") return undefined;
     if (r.type === "hotbomb" && r.q) return FAST ? Math.max(3, Math.round(r.q.fuse / FAST)) : r.q.fuse;
@@ -3351,7 +3351,7 @@ function mChat(r, ctx) {
 
 
 /* ---------- 연상퀴즈: 힌트가 하나씩 열리고, 먼저 맞힐수록 고득점 ---------- */
-const AQDUR = { clue: 60, reveal: 6 };
+const AQDUR = { clue: 60, reveal: 5 };
 if (FAST) Object.keys(AQDUR).forEach(function (k) { AQDUR[k] = Math.max(2, Math.round(AQDUR[k] / FAST)); });
 const AQ_HINTS = 5, AQ_TRIES = 3;
 const AQ = { key: null, idx: -1 };
@@ -3976,7 +3976,7 @@ Object.assign(PARTY, {
     extra: function (r) { const k = hintStep(r, 10000, 1); return h("p", { class: "pq-hint", text: "주제: " + r.q.cat + (k ? " · 첫 글자 ‘" + Array.from(r.q.ans)[0] + "’" : "") + " · " + Array.from(r.q.ans).length + "글자" }); }
   },
   trivia: {
-    rounds: 7, qSec: 15, rrSec: 4, input: "choice", rules: ["보기 4개 중 정답을 골라요. 15초. 정답 공개 4초 뒤 다음 문제.", "맞히면 50점 + 빠를수록 최대 50점, 1등은 +20점."],
+    rounds: 7, qSec: 15, input: "choice", rules: ["보기 4개 중 정답을 골라요. 15초.", "맞히면 50점 + 빠를수록 최대 50점, 1등은 +20점."],
     makeQ: function (r) { const x = freshFrom(TRIVIA_Q, r, function (q) { return q.q; }); return { key: x.q, text: "[" + x.c + "] " + x.q, opts: x.o, ans: x.a }; },
     resolve: function (r) { const q = quizPts(r, function (v) { return v === r.q.ans; }); return { pts: q.pts, info: {} }; },
     round: function (x, r) { return quizRound(x, r, x.q.opts[x.q.ans]); }
