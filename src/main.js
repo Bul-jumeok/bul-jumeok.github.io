@@ -6142,6 +6142,22 @@ function screenPartyRoom(r) {
         x ? d.round(x, r) : null,
         d.noScore ? null : h("details", { class: "guide", open: true }, h("summary", { text: "누적 점수" }), h("div", { class: "guide-body" }, scoreBoard(r))));
     }
+    if (r.status === "q" && ["blocks", "merge", "mines"].indexOf(q.input || d.input) >= 0) {
+      /* 노트북 화면 높이에 맞게: 사진 줄은 숨기고, 라운드가 시작되면 게임판이 한 화면에 들어오게 내려준다 */
+      stage.classList.add("hide-a"); panel.classList.add("arc-play");
+      const sk = r.id + ":" + (r.game || 0) + ":" + (r.rn || 1);
+      if (S.arcScrollKey !== sk) {
+        S.arcScrollKey = sk;
+        const pn = panel;
+        setTimeout(function () {
+          if (!pn.isConnected) return;
+          const cv = pn.querySelector("canvas"); if (!cv) return;
+          const nav = document.querySelector(".tabbar");
+          const limit = window.innerHeight - (nav ? nav.getBoundingClientRect().height : 0);
+          if (cv.getBoundingClientRect().bottom > limit || pn.getBoundingClientRect().top < 0) pn.scrollIntoView({ block: "start", behavior: "smooth" });
+        }, 80);
+      }
+    }
     if (r.status === "q" && ["blocks", "merge", "mines", "art", "board", "battleship", "numtile", "onecard", "yacht", "territory"].indexOf(q.input || d.input) >= 0) stage.classList.add("hide-m");
     body = [stage, panel];
   }

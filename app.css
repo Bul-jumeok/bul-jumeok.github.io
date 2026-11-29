@@ -1425,3 +1425,12 @@ img { max-width: 100%; }
 .inv-share .hint { padding: 0; margin: 0; }
 .inv-kakao { background: #fee500; color: #191919; border-color: #191919; }
 .inv-link { width: 100%; font-size: 13px; padding: 8px; }
+/* 오락실 게임판: 화면 높이에 맞춰 줄인다 (노트북에서도 한 화면에) */
+.stage.hide-a { display: none; }
+.bl-main > canvas { flex: 0 1 auto; }
+.bl-main > .bl-cv { width: min(100%, 290px, calc((100dvh - 330px) * 260 / 330)); min-width: 150px; }
+.bl-main > .arc-cv { width: min(100%, 300px, calc(100dvh - 380px)); min-width: 150px; }
+.bl-main > .arc-cv.mr { width: min(100%, 270px, calc((100dvh - 330px) * 9 / 12)); }
+.panel.arc-play { padding-top: 10px; padding-bottom: 10px; scroll-margin-top: 72px; }
+@media (hover: hover) and (pointer: fine) { .panel.arc-play .arc-pad { display: none; } .bl-main > .arc-cv { width: min(100%, 300px, calc(100dvh - 300px)); } }
+.panel.arc-play .pq-text { margin: 4px 0; }
