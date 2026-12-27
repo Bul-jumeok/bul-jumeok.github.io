@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import LOGO from "./logo.txt";
 import { initCapsule } from "./capsule.js";
+import { initPet } from "./pet.js";
 import { AQ_BANK } from "./assoc_bank.js";
 import { SK_MORE, SK_HARD } from "./sketch_words.js";
 import { CAROLS, songBars, chordNotes } from "./carols.js";
@@ -1831,6 +1832,12 @@ const CAP = initCapsule({
   rulesUrl: "https://console.firebase.google.com/project/" + firebaseConfig.projectId + "/firestore/rules"
 });
 
+/* ---------- 본부 마스코트 (pet.js) ---------- */
+const PET = initPet({
+  h: h, S: S, db: db, toast: toast, render: render, go: go, draft: draft, errText: errText, sfx: sfx, uid: myUid, me: meCrew,
+  F: { onSnapshot: onSnapshot, collection: collection, doc: doc, setDoc: setDoc }, now: function () { return EMU && window.__capNow || Date.now(); }
+});
+
 /* ---------- screens: HQ ---------- */
 function screenHQ() {
   const n = S.members.length;
@@ -1848,6 +1855,7 @@ function screenHQ() {
       h("p", { class: "motto" }, h("q", { text: MOTTO }), h("small", { text: "조직 강령 제1조" }))),
     wrapEntry(),
     CAP.entry(),
+    PET.entry(),
     briefing(),
     h("div", { class: "actions" },
       h("button", { class: "btn primary", type: "button", onclick: function () { go("members"); } },
@@ -7685,6 +7693,7 @@ function draw() {
   else if (r === "gather") view = screenGathers();
   else if (r.indexOf("gather-") === 0) view = screenGather(r.slice(7));
   else if (r === "tips") view = screenTips();
+  else if (r === "pet") view = PET.screen();
   else if (r === "capsule") view = CAP.screen();
   else if (/^capsule-20\d\d$/.test(r)) view = CAP.screen(r.slice(8));
   else if (r === "game-manito") { tab = "games"; view = screenManito(); }

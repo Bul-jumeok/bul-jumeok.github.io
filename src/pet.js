@@ -1,0 +1,118 @@
+import { petSvg } from "./petart.js";
+/* 본부 마스코트: 일곱 명이 같이 키운다.
+   저장하는 건 '누가 며칠에 무엇을 먹였나' 뿐이고(rooms/pet/live/{uid}-{조직원}), 나이·기분·가출은 모든 기기가 petSim 으로 똑같이 계산한다. */
+export const FOODS = [["🍖", "고기", "지글지글 소리가 듣고 싶어"], ["🌶️", "떡볶이", "입에서 불이 나고 싶어"], ["🎂", "케이크", "촛불 후 불고 싶은 기분이야"], ["🍜", "라면", "후루룩 후루룩 하고 싶다"], ["🐟", "붕어빵", "헤엄 못 치는 물고기가 먹고 싶어"], ["🍉", "수박", "초록 줄무늬가 아른거려"], ["🍙", "주먹밥", "나랑 이름이 비슷한 걸 먹을래"], ["🍗", "치킨", "반반 무 많이"]];
+export const STAGES = [["알", 0], ["불씨", 0], ["꼬마불", 15], ["행동대원", 50], ["부두목", 130], ["전설의 불주먹", 365]];
+export const dayOf = function (ms) { return Math.floor((ms + 9 * 36e5) / 864e5); };
+export function craving(day) { let x = day * 2654435761 % 4294967296; x = (x ^ x >>> 15) >>> 0; return x % FOODS.length; }
+export function petSim(docs, today, crew) {
+  const by = {}, r = { state: "none", exp: 0, runs: [], feeds: {}, fed: {}, last: {}, today: {}, by: by, missed: 0, callers: [], warm: [], stage: 0, next: 0 };
+  docs.forEach(function (x) { if (crew.indexOf(x.m) < 0 || !x.d) return; Object.keys(x.d).forEach(function (k) { const d = +k; if (d > today || !(x.d[k] >= 0 && x.d[k] < FOODS.length)) return; (by[d] = by[d] || {})[x.m] = x.d[k]; }); });
+  const days = Object.keys(by).map(Number).sort(function (a, b) { return a - b; }); if (!days.length) return r;
+  r.first = days[0]; let egg = true, warm = {}, away = null;
+  for (let t = r.first; t <= today; t++) {
+    const f = by[t] || {}, who = Object.keys(f);
+    who.forEach(function (m) { r.exp += f[m] === craving(t) ? 2 : 1; r.feeds[m] = (r.feeds[m] || 0) + 1; r.last[m] = t; });
+    if (egg) { who.forEach(function (m) { warm[m] = 1; }); if (Object.keys(warm).length >= 3 || t > r.first) { egg = false; r.born = t; } else continue; }
+    if (away) {
+      if (who.length) { away.days++; who.forEach(function (m) { away.who[m] = 1; }); }
+      if (Object.keys(away.who).length >= 3 || away.days >= 2) { away.run.to = t; away.run.by = Object.keys(away.who); away = null; r.missed = 0; }
+      continue;
+    }
+    if (who.length) r.missed = 0; else if (t < today) r.missed++;
+    if (r.missed >= 2) { // 이틀을 꼬박 굶으면 다음 날 집을 나간다. 가장 오래 안 온 사람이 책임자
+      const gap = function (m) { return t - (r.last[m] || r.first - 1); }, mx = Math.max.apply(null, crew.map(gap));
+      const run = { from: t + 1, to: null, blame: crew.filter(function (m) { return gap(m) === mx; }), gap: mx }; r.runs.push(run); away = { run: run, who: {}, days: 0 };
+    }
+  }
+  r.today = by[today] || {}; const n = Object.keys(r.today).length; r.warm = Object.keys(warm); r.callers = away ? Object.keys(away.who) : [];
+  r.state = egg ? "egg" : away ? "away" : n ? "full" : r.missed ? "sulk" : "hungry";
+  let s = 1; STAGES.forEach(function (x, i) { if (i && r.exp >= x[1]) s = i; }); r.stage = egg ? 0 : s; r.next = STAGES[r.stage + 1] && !egg ? STAGES[r.stage + 1][1] - r.exp : 0;
+  r.total = today - r.first + (n ? 1 : 0); crew.forEach(function (m) { const c = r.feeds[m] || 0, tot = today - r.first + (r.today[m] != null ? 1 : 0); r.fed[m] = { n: c, miss: Math.max(0, tot - c) }; });
+  return r;
+}
+export function petName(docs, crew) { // 가장 많이 고른 이름, 같으면 먼저 나온 이름
+  const c = {}; docs.forEach(function (x) { if (!x.name || crew.indexOf(x.m) < 0) return; const k = c[x.name] = c[x.name] || { who: {}, at: Infinity }; k.who[x.m] = 1; k.at = Math.min(k.at, x.nt || 0); });
+  return Object.keys(c).map(function (n) { return { name: n, who: Object.keys(c[n].who), at: c[n].at }; }).sort(function (a, b) { return b.who.length - a.who.length || a.at - b.at; });
+}
+const SAY = {
+  hungry: ["꼬르륵… 들었어? 내 배야.", "밥 줄 사람 손!", "어제는 어제고 오늘은 오늘이지.", "나 배고프면 불 꺼진다?", "냉장고 문 소리 나면 깨워줘."],
+  full: ["배부르다… 이 조직 마음에 들어.", "나 방금 좀 커진 것 같지 않아?", "주먹은 작아도 불은 뜨겁다!", "한 입만 더… 아니야, 참을게.", "오늘 밥 준 사람은 내가 기억한다.", "불은 물로 끄면 되지만, 난 못 꺼."],
+  sulk: ["…말 걸지 마.", "어제 아무도 안 왔더라?", "짐 싸는 중이야. 보지 마.", "일곱 명이나 있는데. 일곱 명."],
+  sleep: ["zzz… 두목… 월급…", "zzz… 치킨…", "(주먹을 쥔 채 자고 있다)"], egg: ["(안에서 콩콩 소리가 난다)", "(따뜻하다)", "(방금 움직였다!)"]
+};
+export function initPet(C) {
+  const h = C.h, S = C.S, F = C.F, db = C.db, toast = C.toast, render = C.render;
+  const T = { docs: [], state: "", off: null, eat: null, say: 0, pats: 0, busy: false, naming: false };
+  const now = function () { return C.now ? C.now() : Date.now(); }, crew = function () { return S.members.filter(function (m) { return !m.guest; }); }, ids = function () { return crew().map(function (m) { return m.id; }); };
+  const nick = function (id) { const m = crew().filter(function (x) { return x.id === id; })[0]; return m ? m.nick : "?"; }, names = function (l) { return l.length === crew().length ? "전원" : l.map(nick).join(", "); };
+  const date = function (d) { const x = new Date(d * 864e5); return x.getUTCMonth() + 1 + "월 " + x.getUTCDate() + "일"; };
+  function watch() { if (T.off) return; T.off = F.onSnapshot(F.collection(db, "rooms", "pet", "live"), function (q) { T.docs = q.docs.map(function (d) { return d.data(); }); T.state = "ok"; render(); }, function () { T.state = "err"; T.off = null; }); }
+  function info() { const t = dayOf(now()), g = ids(), r = petSim(T.docs, t, g), l = petName(T.docs, g), hr = new Date(now() + 9 * 36e5).getUTCHours(); r.day = t; r.names = l; r.name = l.length ? l[0].name : ""; r.mood = r.state === "full" && hr < 7 ? "sleep" : r.state; return r; }
+  function art(stage, mood, cls, label) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 64 80"); s.setAttribute("shape-rendering", "crispEdges"); s.setAttribute("class", "pet-svg " + (cls || "")); if (label) { s.setAttribute("role", "img"); s.setAttribute("aria-label", label); } else s.setAttribute("aria-hidden", "true"); s.innerHTML = petSvg(stage, mood); return s; }
+  const title = function (r) { return r.name || "본부 마스코트"; };
+  function status(r) { const n = Object.keys(r.today).length; return { none: "본부 앞에 수상한 알이 놓여 있어요", egg: "알이 따뜻해지는 중 · " + r.warm.length + "/3명", hungry: "배고파해요 · 오늘 아직 아무도 밥을 안 줬어요", full: "배불러요 · 오늘 " + n + "/" + crew().length + "명이 밥 줬어요", sulk: "삐졌어요! 오늘도 굶으면 가출해요", away: "가출했어요… 찾으러 가기" }[r.state]; }
+  function entry() {
+    watch(); if (T.state !== "ok") return null; const r = info();
+    return h("button", { type: "button", class: "px-win gc-event pet-entry", onclick: function () { C.go("pet"); } }, r.state === "away" ? h("span", { class: "gc-event-ico", "aria-hidden": "true", text: "🏚️" }) : art(r.stage || 0, r.mood, "mini"), h("span", null, h("b", { text: title(r) }), h("small", { text: status(r) })), h("span", { class: "arr", text: "→" }));
+  }
+  async function feed(r, i) {
+    const me = C.me(); if (!me || T.busy || r.today[me.id] != null) return; T.busy = true;
+    if (r.state !== "away" && r.state !== "none" && r.state !== "egg") { T.eat = { f: i, at: Date.now(), good: i === craving(r.day) }; C.sfx("pop"); setTimeout(function () { C.sfx("ding"); }, 900); setTimeout(function () { T.eat = null; render(); }, 2600); }
+    render(); if (T.eat) requestAnimationFrame(function () { requestAnimationFrame(function () { const x = document.querySelector(".pet-room"); if (x) x.scrollIntoView({ block: "center" }); }); });
+    try { await F.setDoc(F.doc(db, "rooms", "pet", "live", C.uid() + "-" + me.id), { uid: C.uid(), m: me.id, d: { [r.day]: i } }, { merge: true }); toast(r.state === "none" || r.state === "egg" ? "알을 따뜻하게 품어줬어요!" : r.state === "away" ? "밥 냄새를 풍겼어요. 듣고 있을 거예요." : i === craving(r.day) ? "딱 먹고 싶던 거였어요! 두 배로 자라요." : "냠냠! 잘 먹었어요."); }
+    catch (e) { T.eat = null; toast(C.errText(e)); }
+    T.busy = false; render();
+  }
+  function call(r) { return h("button", { type: "button", class: "tc-btn line", text: r.state === "away" ? "단톡방에 실종 신고하기" : "안 온 사람 부르기", onclick: async function () {
+    const no = crew().filter(function (m) { return r.today[m.id] == null; }).map(function (m) { return m.nick; }).join(", "), url = location.origin + location.pathname + "#pet", n = title(r);
+    const t = r.state === "away" ? "🏚️ [실종 신고] " + n + " 가출\n마지막 책임자: " + names(r.runs[r.runs.length - 1].blame) + "\n세 명이 밥 냄새를 풍기면 돌아온대요.\n" + url : r.state === "none" || r.state === "egg" ? "🥚 본부 앞에 수상한 알이 있어요.\n세 명이 품어주면 부화한대요!\n" + url : "🍚 " + n + " 밥 당번 호출\n오늘 아직 안 온 사람: " + no + (r.state === "sulk" ? "\n이미 삐졌고 오늘도 굶으면 가출해요." : "") + "\n" + url;
+    try { await navigator.clipboard.writeText(t); toast("복사했어요. 단톡방에 붙여넣어 주세요!"); } catch (e) { window.prompt("이 글을 복사해 주세요", t); } } }); }
+  function stageBox(r) {
+    const ms = T.eat ? Date.now() - T.eat.at : 0, mood = T.eat ? "eat" : r.mood, st = r.stage || 0, lines = SAY[r.state === "none" ? "egg" : r.mood] || [], me = C.me();
+    const say = T.eat ? (T.eat.good ? "이거야!!! 어떻게 알았어?!" : "냠냠냠…") : (r.state === "hungry" || r.state === "full") && r.mood !== "sleep" && T.say % 3 === 0 && !(me && r.today[me.id] != null) ? FOODS[craving(r.day)][2] + "…" : lines[(T.say + r.day) % (lines.length || 1)];
+    if (r.state === "away") return h("div", { class: "pet-room away" }, h("div", { class: "pet-note" }, h("b", { text: "찾지 마세요" }), h("span", { text: "밥도 안 주는 조직은 나도 필요 없음" }), h("em", { text: "- " + (r.name || "마스코트") })), h("div", { class: "pet-rug" }));
+    const hearts = h("div", { class: "pet-hearts", "aria-hidden": "true" });
+    const b = h("button", { type: "button", class: "pet-touch " + mood, "aria-label": title(r) + " 쓰다듬기", onclick: function () {
+      T.pats++; T.say++; C.sfx("pop"); const l = SAY[r.state === "none" ? "egg" : r.mood]; bub.textContent = l[(T.say + r.day) % l.length]; b.classList.remove("pat"); void b.offsetWidth; b.classList.add("pat");
+      const x = h("i", { text: r.mood === "sulk" ? "💢" : "♥", style: "left:" + (30 + Math.random() * 40) + "%" }); hearts.appendChild(x); setTimeout(function () { x.remove(); }, 1100); } }, art(st, st === 0 && r.state === "egg" && r.warm.length > 1 ? "crack" : mood));
+    const bub = h("p", { class: "pet-say", "aria-live": "polite", text: say });
+    return h("div", { class: "pet-room" }, bub, h("div", { class: "pet-rug" }), b, hearts, T.eat ? h("span", { class: "pet-food", "aria-hidden": "true", style: "animation-delay:-" + ms + "ms", text: FOODS[T.eat.f][0] }) : null);
+  }
+  function feedBox(r) {
+    const me = C.me(), n = Object.keys(r.today).length, egg = r.state === "none" || r.state === "egg";
+    if (!me) return h("div", { class: "tc-sec" }, h("p", { text: "밥은 조직원만 줄 수 있어요. 쓰다듬는 건 괜찮아요!" }));
+    if (r.today[me.id] != null) return h("div", { class: "tc-sec" }, h("h3", { text: egg ? "오늘은 충분히 품었어요" : "오늘 내 몫은 끝!" }), h("p", { text: egg ? "세 명이 품으면 바로, 아니면 내일 부화해요." : r.state === "away" ? r.callers.length + "명이 불렀어요. 세 명이 모이거나 내일도 부르면 돌아와요." : (r.day === r.first ? "🥚 알을 품어서 부화시켰어요. " : FOODS[r.today[me.id]][0] + " " + FOODS[r.today[me.id]][1] + " 먹였어요. ") + "내일 또 와주세요." }), n < crew().length ? call(r) : null);
+    if (egg) return h("div", { class: "tc-sec" }, h("h3", { text: "알 품어주기" }), h("p", { text: "세 명이 품으면 바로 부화해요. 혼자 품어도 내일이면 나와요." }), h("button", { type: "button", class: "tc-btn", disabled: T.busy || !S.user, text: "꼬옥 품어주기", onclick: function () { feed(r, craving(r.day)); } }));
+    return h("div", { class: "tc-sec" }, h("h3", { text: r.state === "away" ? "밥 냄새로 부르기" : "밥 주기" }), h("p", { text: r.state === "away" ? "세 명이 부르거나 이틀 부르면 돌아와요. 지금 " + r.callers.length + "명." : "하루에 한 번. 먹고 싶어 하는 걸 맞히면 두 배로 자라요.\n오늘의 혼잣말: “" + FOODS[craving(r.day)][2] + "…”" }),
+      h("div", { class: "pet-foods" }, FOODS.map(function (f, i) { return h("button", { type: "button", disabled: T.busy || !S.user, onclick: function () { feed(r, i); } }, h("span", { "aria-hidden": "true", text: f[0] }), h("b", { text: f[1] })); })), r.state === "away" ? call(r) : null);
+  }
+  function nameBox(r) {
+    const me = C.me(); if (!me) return null; const mine = (r.names.filter(function (x) { return x.who.indexOf(me.id) >= 0; })[0] || {}).name;
+    const put = async function (v) { try { await F.setDoc(F.doc(db, "rooms", "pet", "live", C.uid() + "-" + me.id), { uid: C.uid(), m: me.id, name: v, nt: Date.now() }, { merge: true }); S.drafts["pet-name"] = ""; toast("‘" + v + "’에 한 표!"); render(); } catch (e) { toast(C.errText(e)); } };
+    const inp = C.draft("input", "pet-name", { type: "text", maxlength: "8", autocomplete: "off", placeholder: "새 이름 (8자까지)", "aria-label": "마스코트 이름 제안" });
+    return h("div", { class: "tc-sec blush" }, h("h3", { text: r.name ? "이름 투표" : "이름을 지어주세요" }), h("p", { text: "표가 가장 많은 이름으로 불러요. 언제든 바꿀 수 있어요." }),
+      r.names.length ? h("div", { class: "tc-votes" }, r.names.map(function (x) { return h("button", { type: "button", class: "tc-vote" + (x.name === mine ? " on" : ""), "aria-pressed": x.name === mine ? "true" : "false", onclick: function () { if (x.name !== mine) put(x.name); } }, x.name + " ", h("b", { text: String(x.who.length) })); })) : null,
+      h("form", { class: "pet-form", novalidate: true, onsubmit: function (e) { e.preventDefault(); const v = inp.value.replace(/\s+/g, " ").trim(); if (!v) { toast("이름을 적어주세요."); return; } put(v); } }, inp, h("button", { type: "submit", class: "tc-btn", text: "제안" })));
+  }
+  function records(r) {
+    const l = crew(), days = []; for (let d = Math.max(r.first, r.day - 6); d <= r.day; d++) days.push(d);
+    const rank = l.slice().sort(function (a, b) { return r.fed[b.id].miss - r.fed[a.id].miss; }), top = rank.length ? r.fed[rank[0].id].miss : 0, good = l.slice().sort(function (a, b) { return r.fed[b.id].n - r.fed[a.id].n; })[0];
+    return h("div", { class: "tc-sec" }, h("h3", { text: "밥 당번 기록" }),
+      h("div", { class: "pet-scroll" }, h("table", { class: "pet-log" }, h("thead", null, h("tr", null, h("th", { scope: "col", text: "조직원" }), days.map(function (d) { return h("th", { scope: "col", text: d === r.day ? "오늘" : String(new Date(d * 864e5).getUTCDate()) }); }), h("th", { scope: "col", text: "굶김" }))),
+        h("tbody", null, l.map(function (m) { return h("tr", null, h("th", { scope: "row", text: m.nick }), days.map(function (d) { const f = (r.by[d] || {})[m.id]; return h("td", { "aria-label": f != null ? (d === r.first ? "알 품음" : FOODS[f][1]) : d === r.day ? "아직" : "안 줌", class: f == null && d < r.day ? "pet-miss" : "", text: f != null ? (d === r.first ? "🥚" : FOODS[f][0]) : d === r.day ? "·" : "✕" }); }), h("td", { text: r.fed[m.id].miss + "일" })); })))),
+      top > 0 ? h("p", { text: "굶김 1위: " + names(rank.filter(function (m) { return r.fed[m.id].miss === top; }).map(function (m) { return m.id; })) + " (" + top + "일)" }) : null, good && r.fed[good.id].n > 1 ? h("p", { text: "최고의 집사: " + names(l.filter(function (m) { return r.fed[m.id].n === r.fed[good.id].n; }).map(function (m) { return m.id; })) + " (" + r.fed[good.id].n + "번)" }) : null,
+      r.runs.length ? h("div", { class: "pet-runs" }, h("h4", { text: "가출 전과 " + r.runs.length + "범" }), r.runs.slice(-5).reverse().map(function (x) { return h("p", { text: date(x.from) + (x.to ? " 가출, " + date(x.to) + " 귀가" : " 가출, 아직 안 돌아옴") + " · 책임자: " + names(x.blame) }); })) : null);
+  }
+  function screen() {
+    watch(); const back = h("button", { class: "back", type: "button", onclick: function () { C.go("hq"); }, text: "본부" });
+    if (T.state !== "ok") return h("section", { class: "screen" }, back, h("div", { class: "empty", text: T.state === "err" ? "마스코트를 불러오지 못했어요. 새로고침해 주세요." : "마스코트를 부르는 중…" }));
+    const r = info(), st = r.stage || 0, lo = STAGES[st][1], hi = (STAGES[st + 1] || [0, lo + 1])[1];
+    return h("section", { class: "screen" }, back, h("div", { class: "tc pet" },
+      h("div", { class: "pet-top" }, h("div", null, h("h2", { text: title(r) }), h("p", { text: status(r) })), h("p", { class: "pet-lv" }, h("b", { text: STAGES[st][0] }), r.born ? h("span", { text: "태어난 지 " + (r.day - r.born + 1) + "일" }) : null)),
+      stageBox(r), st ? h("div", { class: "pet-exp" }, h("div", { class: "pet-bar", role: "img", "aria-label": "성장 " + r.exp }, h("i", { style: "width:" + (r.next > 0 ? Math.max(4, Math.round((r.exp - lo) / (hi - lo) * 100)) : 100) + "%" })), h("span", { text: r.next > 0 ? STAGES[st + 1][0] + "까지 밥 " + r.next + "번" : "끝까지 다 컸어요!" })) : null,
+      feedBox(r), nameBox(r), r.first ? records(r) : null,
+      h("div", { class: "tc-sec peri" }, h("h3", { text: "돌보는 법" }), h("p", { text: "일곱 명 중 한 명만 와도 그날은 안 굶어요. 하루를 꼬박 굶으면 삐지고, 이틀이면 가출해요. 여럿이 줄수록 빨리 자라고, 크면 모습이 바뀌어요." }))));
+  }
+  return { entry: entry, screen: screen, T: T };
+}
