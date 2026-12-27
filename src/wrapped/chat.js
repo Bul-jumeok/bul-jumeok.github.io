@@ -25,4 +25,4 @@ export function fold(X, talk, opt) {
   let start = 0; if (opt && opt.main && opt.main.length) { const k = list.findIndex(function (m) { return m.id === opt.main[0]; }); if (k > n - 3) start = k - (n - 3); }
   const box = h("div", null, chat(X, list.slice(start, start + n), opt)), b = h("button", { type: "button", class: "wr-more", text: "대화 전체 보기 (" + list.length + "개)", onclick: function () { box.replaceChildren(chat(X, list, opt)); } }); box.appendChild(b); return box;
 }
-export function ai(text, label) { return text ? h("p", { class: "wr-ai" }, h("span", { text: label || "AI 한마디" }), text) : null; }
+export function ai(text, label) { return text ? h("p", { class: "wr-ai" }, h("span", { text: label || "본부 한마디" }), text) : null; }

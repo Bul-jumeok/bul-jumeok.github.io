@@ -1,4 +1,4 @@
-/* 대화(msgs) → 화면용 결과 JSON 중 "코드로 세는 부분" 전부. 글(사유·AI 한마디·고른 대화)은 결과 파일에 이미 들어 있는 것을 그대로 둔다.
+/* 대화(msgs) → 화면용 결과 JSON 중 "코드로 세는 부분" 전부. 글(사유·본부 한마디·고른 대화)은 결과 파일에 이미 들어 있는 것을 그대로 둔다.
    같은 함수를 관리자 화면의 '다시 분석'과 샘플 만들기가 같이 쓴다. */
 import { analyze } from "./analyze.js";
 import { STAT_AWARDS, statAward, abilities, span } from "./awards.js";
