@@ -353,3 +353,40 @@
 /* 연말결산 입구 */
 .gc-event.wrap-entry { border: 0; border-radius: 2px; background: #fefad8; color: #ab1817; }
 .gc-event.wrap-entry b { color: #ab1817; font-size: 19px; } .gc-event.wrap-entry small, .gc-event.wrap-entry span, .gc-event.wrap-entry .arr { color: #ab1817; }
+/* ---------- 타임캡슐: 연말결산과 같은 네 가지 색 ---------- */
+.gc-event.cap-entry { border: 0; border-radius: 2px; background: #9fadd0; color: #3f0709; }
+.gc-event.cap-entry b { font-size: 19px; } .gc-event.cap-entry small, .gc-event.cap-entry .arr { color: #3f0709; }
+.tc { background: #fefad8; color: #3f0709; color-scheme: light; border-radius: 2px; overflow: hidden; }
+.tc h2, .tc h3, .tc p, .tc ol, .tc ul { margin: 0; }
+.tc-cover { background: #ab1817; color: #fefad8; padding: 18px 20px 26px; }
+.tc-eye { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; }
+.tc-year { font-family: var(--font-display); font-size: clamp(104px, 33vw, 200px); line-height: .92; letter-spacing: -.04em; margin: 22px 0 6px -4px !important; color: #ffb6a8; }
+.tc-cover h2 { font-family: var(--font-display); font-weight: 400; font-size: clamp(44px, 13vw, 76px); line-height: 1.05; color: #fefad8; }
+.tc-sub { margin-top: 12px !important; font-size: 16px; }
+.tc-sec { padding: 26px 20px; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.tc-sec.peri { background: #9fadd0; } .tc-sec.blush { background: #ffb6a8; } .tc-sec.ruby { background: #ab1817; color: #fefad8; }
+.tc-sec h3 { font-family: var(--font-display); font-weight: 400; font-size: 26px; line-height: 1.2; color: #8a1111; }
+.tc-sec.peri h3 { color: #3f0709; }
+.tc-sec p { line-height: 1.6; overflow-wrap: anywhere; }
+.tc input, .tc textarea { width: 100%; box-sizing: border-box; min-height: 48px; padding: 12px; font: inherit; font-size: 16px; color: #3f0709; background: #fff; border: 1.5px solid #ab1817; border-radius: 2px; }
+.tc textarea { resize: vertical; line-height: 1.6; } .tc ::placeholder { color: #80585a; opacity: 1; }
+.tc :focus-visible { outline: 3px solid #3f0709; outline-offset: 2px; } .tc .ruby :focus-visible { outline-color: #fefad8; }
+.tc-btn { display: block; width: 100%; box-sizing: border-box; min-height: 52px; padding: 13px 16px; font: inherit; font-size: 17px; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; color: #fefad8; background: #ab1817; border: 1.5px solid #ab1817; border-radius: 2px; }
+.tc-btn.line { background: none; color: #3f0709; border-color: #3f0709; } .tc-btn:disabled { opacity: .6; cursor: default; }
+.ruby .tc-btn { background: #fefad8; color: #8a1111; border-color: #fefad8; } .ruby .tc-btn.line { background: none; color: #fefad8; }
+.tc-btn.sm { display: inline-block; width: auto; min-height: 44px; padding: 8px 14px; font-size: 14px; margin-left: 6px; }
+.tc-face { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; font-weight: 700; flex: none; } .tc-face img { width: 100%; height: 100%; object-fit: cover; }
+.tc-face.no { background: none; border: 2px dashed #3f0709; box-sizing: border-box; } .tc-face.no img { opacity: .45; }
+.tc-board { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 14px 6px; }
+.tc-board li, .tc-board button { display: grid; justify-items: center; gap: 3px; font-size: 14px; text-align: center; } .tc-board small { font-size: 12px; }
+.tc-board button { font: inherit; font-size: 14px; color: inherit; background: none; border: 0; border-radius: 2px; padding: 8px 2px; cursor: pointer; } .tc-board button[aria-pressed="true"] { background: #fefad8; }
+.tc-guess { display: flex; align-items: center; gap: 12px; } .tc-guess > span:last-child { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.tc-done { justify-items: center; text-align: center; padding-block: 36px; }
+.tc-env { position: relative; width: 200px; height: 130px; background: linear-gradient(to bottom right, transparent calc(50% - 1px), #ab1817 50%, transparent calc(50% + 1px)) left top / 50% 62% no-repeat, linear-gradient(to bottom left, transparent calc(50% - 1px), #ab1817 50%, transparent calc(50% + 1px)) right top / 50% 62% no-repeat, #fefad8; border: 2px solid #ab1817; }
+.tc-env i { position: absolute; left: 50%; top: 62%; width: 58px; height: 58px; margin: -29px; display: grid; place-items: center; border-radius: 50%; background: #ab1817; color: #fefad8; font: 700 15px/1 var(--font-body); }
+.tc-steps { padding-left: 22px; display: grid; gap: 6px; }
+.tc-boss { border-top: 1.5px solid #3f0709; display: block; } .tc-boss summary { cursor: pointer; font-weight: 700; min-height: 32px; } .tc-line { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; }
+.tc-item { display: grid; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid #c9ae95; } .tc-item:last-child { border: 0; padding-bottom: 0; }
+.tc-big { font-size: 20px; font-weight: 700; } .tc-letter { font-size: 18px; white-space: pre-wrap; } .tc-from { display: flex; align-items: center; gap: 8px; } .tc-from .tc-face { width: 36px; height: 36px; }
+.tc-votes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .tc-vote { min-height: 44px; padding: 8px 14px; font: inherit; color: #3f0709; background: none; border: 1.5px solid #3f0709; border-radius: 2px; cursor: pointer; } .tc-vote.on { background: #3f0709; color: #fefad8; }
+.tc-votes em { font-style: normal; font-weight: 700; color: #ab1817; border: 2px solid; padding: 4px 8px; transform: rotate(-4deg); }

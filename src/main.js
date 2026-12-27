@@ -10,6 +10,7 @@ import {
   arrayUnion, arrayRemove, Timestamp, deleteField, increment
 } from "firebase/firestore";
 import LOGO from "./logo.txt";
+import { initCapsule } from "./capsule.js";
 import { AQ_BANK } from "./assoc_bank.js";
 import { SK_MORE, SK_HARD } from "./sketch_words.js";
 import { CAROLS, songBars, chordNotes } from "./carols.js";
@@ -1822,6 +1823,14 @@ function wrapSync(show) {
   }).catch(function () { WRAP.busy = false; toast("연말결산을 불러오지 못했어요. 인터넷을 확인해 주세요."); if (currentRoute() === "wrapped") go("hq"); });
 }
 
+/* ---------- 타임캡슐 (capsule.js) ---------- */
+const CAP = initCapsule({
+  h: h, S: S, db: db, toast: toast, render: render, go: go, draft: draft, safePhoto: safePhoto, errText: errText, sfx: sfx, isBoss: isBoss, uid: myUid, me: meCrew,
+  F: { onSnapshot: onSnapshot, collection: collection, doc: doc, getDoc: getDoc, getDocs: getDocs, setDoc: setDoc, writeBatch: writeBatch, serverTimestamp: serverTimestamp },
+  isCrew: function (id) { return S.members.some(function (m) { return m.id === id; }); }, now: function () { return EMU && window.__capNow || Date.now(); },
+  rulesUrl: "https://console.firebase.google.com/project/" + firebaseConfig.projectId + "/firestore/rules"
+});
+
 /* ---------- screens: HQ ---------- */
 function screenHQ() {
   const n = S.members.length;
@@ -1838,6 +1847,7 @@ function screenHQ() {
       h("div", { class: "cover-title" }, logo("logo-l"), h("h1", null, h("span", { text: "불주먹조직" }), "비밀본부")),
       h("p", { class: "motto" }, h("q", { text: MOTTO }), h("small", { text: "조직 강령 제1조" }))),
     wrapEntry(),
+    CAP.entry(),
     briefing(),
     h("div", { class: "actions" },
       h("button", { class: "btn primary", type: "button", onclick: function () { go("members"); } },
@@ -7675,6 +7685,8 @@ function draw() {
   else if (r === "gather") view = screenGathers();
   else if (r.indexOf("gather-") === 0) view = screenGather(r.slice(7));
   else if (r === "tips") view = screenTips();
+  else if (r === "capsule") view = CAP.screen();
+  else if (/^capsule-20\d\d$/.test(r)) view = CAP.screen(r.slice(8));
   else if (r === "game-manito") { tab = "games"; view = screenManito(); }
   else view = screenHQ();
   if (r.indexOf("room-") !== 0) { watchRoom(null); skWatch(null); smWatch(null); }
