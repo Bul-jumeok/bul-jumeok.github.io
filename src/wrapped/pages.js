@@ -98,8 +98,8 @@ function awardBox(X, a, next) {
 }
 export function openAward(X, list, i) {
   const ov = h("div", { class: "wr-modal goldy", role: "dialog", "aria-modal": "true", "aria-label": "시상" }), close = function () { ov.remove(); X.refresh(); };
-  paint(ov, "s2"); function draw() { const a = list[i], pan = h("div", { class: "wr-panel" }, h("button", { type: "button", class: "wr-x", "aria-label": "닫기", text: "✕", onclick: close }), awardBox(X, a, i < list.length - 1 ? function () { i++; draw(); } : null)); set(ov, pan); pan.scrollTop = 0; }
-  draw(); X.layer.appendChild(ov);
+  paint(ov, "s2"); function draw() { const a = list[i], pan = h("div", { class: "wr-panel" }, h("button", { type: "button", class: "wr-x", "aria-label": "닫기", text: "✕", onclick: close }), awardBox(X, a, i < list.length - 1 ? function () { i++; draw(); } : null)); set(ov, pan); pan.scrollTop = 0; X.watch(pan); }
+  X.layer.appendChild(ov); draw(); /* 화면에 붙인 뒤에 그려야 창 안 말풍선도 나타난다 */
 }
 function awards(X) {
   const live = X.D.awards.filter(function (a) { return !a.off && a.win && a.win.length; }), cats = ["활동", "캐릭터", "약속"], out = [chapter(X, 2, live.length + "개의 상. 전원 수상, 전원 억울.")];

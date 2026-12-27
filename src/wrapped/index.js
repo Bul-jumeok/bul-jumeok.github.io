@@ -58,7 +58,7 @@ function mount(o) {
     const ids = D.stats.order, cut = {}; if (!D.sample) Promise.all(ids.map(function (id) { const m = by[id]; return m && m.photo ? cutout(m.photo).then(function (u) { cut[id] = u; }) : null; })).then(function () { if (!dead && X && X.D === D && cur >= 0) X.refresh(); });
     X = { D: D, S: D.stats, year: D.year, me: D.sample ? null : ids.indexOf(o.me()) >= 0 ? o.me() : null, hid: hid, sample: !!D.sample, preview: !!preview, layer: layer, snd: snd, toast: o.toast, store: o.store, opened: {}, close: preview ? admin : close,
       calm: function () { return calm; }, P: function (id) { const m = by[id] || {}; return { id: id, nick: D.sample ? D.nick[id] : m.nick || (D.nick || {})[id] || "알 수 없음", photo: D.sample ? "" : cut[id] || m.photo || "", col: who(ids.indexOf(id)), no: m.no || "BF-" + String(ids.indexOf(id) + 1).padStart(3, "0") }; },
-      go: function (id) { const i = pages.findIndex(function (p) { return p.id === id; }); if (i >= 0) show(i); }, refresh: function () { if (cur >= 0) show(cur, 0, true); }, replay: function () { X.opened = {}; X.quiz = null; intro(); }, confetti: confetti };
+      go: function (id) { const i = pages.findIndex(function (p) { return p.id === id; }); if (i >= 0) show(i); }, refresh: function () { if (cur >= 0) show(cur, 0, true); }, replay: function () { X.opened = {}; X.quiz = null; intro(); }, confetti: confetti, watch: watchIn };
     pages = buildPages(X); intro();
   }
   function ribbon() { return X && (X.sample || X.preview) ? h("div", { class: "wr-ribbon", text: X.sample ? "SAMPLE · 가짜 대화로 만든 미리보기" : "미리보기 · 아직 공개 전" }) : null; }
