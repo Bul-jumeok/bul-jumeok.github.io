@@ -1443,3 +1443,6 @@ img { max-width: 100%; }
 .guest-row small { color: var(--muted); font-size: 12px; }
 .guest-ph { width: 56px; height: 70px; flex: 0 0 auto; border: 1px solid var(--line); overflow: hidden; }
 .guest-in .send-row input { flex: 1 1 auto; min-width: 0; }
+/* 연말결산 입구 */
+.gc-event.wrap-entry { border: 0; border-radius: 2px; background: #fefad8; color: #ab1817; }
+.gc-event.wrap-entry b { color: #ab1817; font-size: 19px; } .gc-event.wrap-entry small, .gc-event.wrap-entry span, .gc-event.wrap-entry .arr { color: #ab1817; }

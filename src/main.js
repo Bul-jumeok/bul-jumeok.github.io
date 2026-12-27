@@ -64,6 +64,7 @@ const S = {
   flipped: {}, importing: false,
   incidents: [], incidentsReady: false, gatherings: [], tips: [], tipsReady: false, shots: {}, caseConfirm: null, gatherConfirm: null, sketchNames: null, sketchKnown: false, migrated: false
 };
+const WRAP = { head: null, ui: null, mood: null, key: null, busy: false, loading: null };
 function isBoss() { return !!(S.user && !S.user.isAnonymous && S.bossUid && S.bossUid === S.user.uid); }
 function myUid() { return S.user ? S.user.uid : null; }
 
@@ -359,6 +360,7 @@ function midiHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
 const CAROL_SEASON = [10, 11, 0, 1].indexOf(new Date().getMonth()) >= 0;   /* 11월~2월 */
 const CAROL_FOR = { lounge: "wish", calm: "jingle", play: "deck", mafia: "bells", night: "silent" };
 function bgmMoodFor() {
+  if (WRAP.ui) return WRAP.mood;
   if (currentRoute() === "game-manito") return "carol:jingle";
   const m = bgmRoomMood();
   return m && CAROL_SEASON && CAROL_FOR[m] ? "carol:" + CAROL_FOR[m] : m;
@@ -720,6 +722,9 @@ function normWord(s) { return String(s || "").replace(/\s+/g, "").toLowerCase();
 
 /* ---------- Firestore subscriptions ---------- */
 function subscribeBase() {
+  onSnapshot(doc(db, "config", "wrapped"), function (snap) {
+    WRAP.head = snap.exists() ? snap.data() : { years: {} }; if (WRAP.ui) WRAP.ui.setHead(WRAP.head); render();
+  }, function () { WRAP.head = WRAP.head || { years: {} }; render(); });
   onSnapshot(doc(db, "config", "boss"), function (snap) {
     S.bossUid = snap.exists() ? snap.data().uid : null; S.bossKnown = true; render();
   }, function () { S.bossKnown = true; render(); });
@@ -1749,6 +1754,74 @@ function screenManito() {
   return h("section", { class: "screen" }, parts);
 }
 
+/* ---------- 연말결산 (wrapped.js 를 필요할 때만 불러온다) ---------- */
+function wrapOpenYear() { const y = (WRAP.head && WRAP.head.years) || {}; return Object.keys(y).filter(function (k) { return y[k].open && y[k].n; }).sort().pop() || null; }
+function wrapEntry() {
+  const y = wrapOpenYear(), now = new Date(), yr = y || String(now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear());
+  return h("button", { type: "button", class: "px-win gc-event wrap-entry", onclick: function () { go("wrapped"); } },
+    h("span", { class: "gc-event-ico", "aria-hidden": "true", text: "🏆" }),
+    h("span", null, h("b", { text: yr + " 불주먹 연말결산" }), h("small", { text: y ? "1급 기밀 해제 · 올해의 상과 흑역사 열람하기" : "아직 봉인 중 · 샘플 먼저 구경하기" })), h("span", { class: "arr", text: "→" }));
+}
+/* 초대 링크 #wrapped-암호: 주소창에 암호가 남지 않게 바로 지운다 */
+function wrapKeyFromHash() {
+  const r = location.hash.slice(1); if (r.indexOf("wrapped-") !== 0) return;
+  try { WRAP.key = decodeURIComponent(r.slice(8)); } catch (e) { WRAP.key = r.slice(8); }
+  history.replaceState(null, "", location.pathname + location.search + "#wrapped");
+}
+function wrapAssets() {
+  if (window.BFWrapped) return Promise.resolve();
+  if (WRAP.loading) return WRAP.loading;
+  const own = document.querySelector('link[href*="app.css"]'), q = own && /\?v=[0-9a-f]+/.exec(own.getAttribute("href")), v = q ? q[0] : "";
+  const get = function (el) { return new Promise(function (ok, no) { el.onload = ok; el.onerror = function () { el.remove(); no(new Error("load")); }; document.head.appendChild(el); }); };
+  const css = document.createElement("link"), js = document.createElement("script"); css.rel = "stylesheet"; css.href = "wrapped.css" + v; js.src = "wrapped.js" + v;
+  WRAP.loading = Promise.all([get(css), get(js)]).catch(function (e) { WRAP.loading = null; throw e; });
+  return WRAP.loading;
+}
+const WRAP_STORE = {
+  load: async function (year, n, rev) {
+    const l = await Promise.all(Array.from({ length: n }, function (_, i) { return getDoc(doc(db, "config", "wrapped" + year + "_" + i)); }));
+    if (l.some(function (d) { return !d.exists() || (rev != null && d.data().rev !== rev); })) throw new Error("chunk");
+    return l.map(function (d) { return d.data().d; });
+  },
+  save: async function (year, parts, head) {
+    const old = ((WRAP.head && WRAP.head.years) || {})[year], b = writeBatch(db);
+    parts.forEach(function (p, i) { b.set(doc(db, "config", "wrapped" + year + "_" + i), { d: p, rev: head.rev }); });
+    for (let i = parts.length; old && i < old.n; i++) b.delete(doc(db, "config", "wrapped" + year + "_" + i));
+    b.set(doc(db, "config", "wrapped"), { years: { [year]: head } }, { merge: true });
+    await b.commit();
+  },
+  setOpen: function (year, open) { return setDoc(doc(db, "config", "wrapped"), { years: { [year]: { open: open } } }, { merge: true }); },
+  scores: async function (year) { return (await getDocs(collection(db, "rooms", "wrapped-" + year, "live"))).docs.map(function (d) { return d.data(); }); },
+  putScore: async function (year, x) {
+    if (!myUid()) await signInAnonymously(auth);
+    const r = doc(db, "rooms", "wrapped-" + year, "live", auth.currentUser.uid + "-" + x.m), was = await getDoc(r);
+    if (was.exists() && was.data().s >= x.s) return;
+    await setDoc(r, { uid: auth.currentUser.uid, m: x.m, s: x.s, n: x.n, at: serverTimestamp() });
+  },
+  sample: async function () { const r = await fetch("wrapped-sample.json"); if (!r.ok) throw new Error("sample"); return r.json(); }
+};
+/* 열려 있는 동안 뒤쪽 앱이 눌리거나 읽히지 않게 (알림 글자는 계속 보인다) */
+function wrapInert(on) { [main, tabbar].forEach(function (e) { e.inert = on; }); }
+function wrapSync(show) {
+  if (!show) { if (WRAP.ui) { const u = WRAP.ui; WRAP.ui = null; u.close(); } return; }
+  if (WRAP.ui || WRAP.busy || !WRAP.head) return;
+  WRAP.busy = true;
+  wrapAssets().then(function () {
+    WRAP.busy = false; if (currentRoute() !== "wrapped" || WRAP.ui) return;
+    WRAP.mood = null;
+    WRAP.ui = window.BFWrapped.mount({
+      head: WRAP.head, key: WRAP.key, boss: isBoss, store: WRAP_STORE, toast: toast,
+      members: function () { return S.members.filter(function (m) { return !m.guest; }).map(function (m) { return { id: m.id, nick: m.nick, photo: safePhoto(m.photo), no: caseNo(m) }; }); },
+      me: function () { const m = meCrew(); return m ? m.id : null; }, guest: function () { return !meCrew() && !isBoss(); },
+      snd: { on: function () { return SND.on; }, set: setSound, tone: tone, hiss: hiss },
+      bgm: function (mood) { WRAP.mood = mood; bgmSet(bgmMoodFor()); },
+      link: function (pass) { return location.origin + location.pathname + "#wrapped-" + encodeURIComponent(pass); },
+      closed: function () { WRAP.ui = null; WRAP.mood = null; wrapInert(false); if (currentRoute() === "wrapped") go("hq"); else bgmSet(bgmMoodFor()); }
+    });
+    WRAP.key = null; bgmSet(bgmMoodFor()); wrapInert(true);
+  }).catch(function () { WRAP.busy = false; toast("연말결산을 불러오지 못했어요. 인터넷을 확인해 주세요."); if (currentRoute() === "wrapped") go("hq"); });
+}
+
 /* ---------- screens: HQ ---------- */
 function screenHQ() {
   const n = S.members.length;
@@ -1764,6 +1837,7 @@ function screenHQ() {
       h("div", { class: "stamp", "aria-hidden": "true", text: "극비" }),
       h("div", { class: "cover-title" }, logo("logo-l"), h("h1", null, h("span", { text: "불주먹조직" }), "비밀본부")),
       h("p", { class: "motto" }, h("q", { text: MOTTO }), h("small", { text: "조직 강령 제1조" }))),
+    wrapEntry(),
     briefing(),
     h("div", { class: "actions" },
       h("button", { class: "btn primary", type: "button", onclick: function () { go("members"); } },
@@ -7573,6 +7647,7 @@ function draw() {
   const oldLog = main.querySelector(".log");
   const logState = oldLog ? { top: oldLog.scrollTop, pinned: oldLog.scrollHeight - oldLog.scrollTop - oldLog.clientHeight < 60 } : null;
 
+  wrapKeyFromHash();
   const r = currentRoute();
   ensureTipsSub();
   mtEnsureSubs();
@@ -7630,6 +7705,7 @@ function draw() {
   document.body.classList.toggle("wide-room", r.indexOf("room-") === 0);
   if (r !== lastRoute && view.classList) view.classList.add("enter");
   main.replaceChildren(view);
+  wrapSync(r === "wrapped" && S.membersReady && !gate);
   invBar.replaceChildren.apply(invBar, [inviteBanner()].filter(Boolean));
   joinFromLink();
   cmtSweep();
