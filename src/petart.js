@@ -37,23 +37,27 @@ function egg(crack) {
   return '<g class="pet-b">' + L.svg() + "</g>";
 }
 const EYE = { K: "#1c0b08", b: "#7a3410", o: "#b8601f", w: "#ffffff" };
-function face(cx, y, d, mood, baby, brow) { // y 눈 윗줄, d 눈 사이 반폭
+function face(cx, y, d, mood, baby, brow, joy) { // y 눈 윗줄, d 눈 사이 반폭
   const L = layer(), S = layer(), sad = mood === "sulk", zz = mood === "sleep", lx = cx - d - 2, rx = cx + d - 2, m = y + 8;
   const shut = function (Q, x) { Q.map(x, y + 3, ["K...K", ".KKK."], EYE); };
   [lx, rx].forEach(function (x, i) {
-    if (zz) shut(L, x); else if (sad) { L.map(x, y + 2, ["KKKKK", ".KbK.", ".KKK."], EYE); } else if (mood === "one") { L.map(x, y + 2, ["KKKKK", "KwbbK", "KbobK", ".KKK."], EYE); } else { S.rect(x, y, 5, 7, SKIN[0]); shut(S, x); L.map(x, y, [".KKK.", "KwwKK", "KwwKK", "KKKbK", "KKboK", "KbowK", ".KKK."], EYE); if (mood === "fire") L.rect(x + 1, y + 1, 3, 5, "#d3231a").rect(x + 1, y + 3, 3, 3, "#ffae2b").rect(x + 2, y + 4, 1, 2, "#fff6cf").rect(x + 1, y + 1, 1, 1, "#ffffff"); }
+    if (zz) shut(L, x); else if (joy > 2) { L.map(x - 1, y, ["...K...", "..KyK..", "KKKyKKK", "KyywyyK", ".KyyyK.", "KyyKyyK", "KKK.KKK"], { K: LINE, y: "#ffc93c", w: "#ffffff" }); } else if (joy) { L.map(x, y + 2, ["..K..", ".KKK.", "KK.KK", "K...K"], EYE); } else if (sad) { L.map(x, y + 2, ["KKKKK", ".KbK.", ".KKK."], EYE); } else if (mood === "one") { L.map(x, y + 2, ["KKKKK", "KwbbK", "KbobK", ".KKK."], EYE); } else { S.rect(x, y, 5, 7, SKIN[0]); shut(S, x); L.map(x, y, [".KKK.", "KwwKK", "KwwKK", "KKKbK", "KKboK", "KbowK", ".KKK."], EYE); if (mood === "fire") L.rect(x + 1, y + 1, 3, 5, "#d3231a").rect(x + 1, y + 3, 3, 3, "#ffae2b").rect(x + 2, y + 4, 1, 2, "#fff6cf").rect(x + 1, y + 1, 1, 1, "#ffffff"); }
     if (brow) { const u = sad || mood === "one" ? 1 : 0, a = i ? x - 1 : x, b = i ? x + 4 : x + 5; if (i) L.line(a, y - 2 + u, b, y - 4 + u, LINE); else L.line(a, y - 4 + u, b - 1, y - 2 + u, LINE); }
     L.rect(i ? x + 4 : x - 3, y + 7, 4, 2, "#ff9d86");
   });
   if (mood === "eat") L.rr(cx - 3, m - 1, 6, 5, 2, LINE).rect(cx - 1, m + 1, 3, 2, "#e0483e");
+  else if (joy > 2 && !baby) L.rr(cx - 6, m - 1, 12, 8, 3, LINE).rect(cx - 5, m, 10, 2, "#fff").rect(cx - 3, m + 3, 6, 3, "#e0483e");
+  else if (joy > 1 && !baby) L.rr(cx - 4, m - 1, 8, 6, 2, LINE).rect(cx - 3, m, 6, 1, "#fff").rect(cx - 2, m + 2, 4, 2, "#e0483e");
+  else if (joy && !baby) L.map(cx - 4, m, ["K......K", "KK....KK", ".KKKKKK."], EYE);
   else if (mood === "hungry") L.map(cx - 4, m, [".KK..KK.", "K..KK..K"], EYE).map(cx + 2, m + 2, ["c.", "cc", "cc"], { c: "#86b7ea" });
   else if (mood === "one") L.map(cx - 4, m + 1, [".KK..KK.", "K..KK..K"], EYE);
+  else if (mood === "two" && !baby) L.map(cx - 3, m + 1, ["K....K", ".KKKK."], EYE).map(rx + 7, y - 3, [".c.", "ccc", "ccc", ".c."], { c: "#86b7ea" });
   else if (mood === "fire") L.rr(cx - 5, m - 2, 10, 7, 3, LINE).rect(cx - 4, m - 1, 8, 2, "#fff").rect(cx - 2, m + 2, 4, 2, "#e0483e");
   else if (sad) L.map(cx - 3, m + 1, [".KKKK.", "K....K"], EYE);
   else if (zz) L.rect(cx - 1, m, 2, 3, LINE);
   else if (baby) L.rr(cx - 4, m - 1, 8, 5, 2, "#9fadd0").rect(cx - 1, m, 2, 3, "#fefad8");
   else L.map(cx - 4, m - 1, ["KKKKKKKK", "KwwwwwwK", ".KrrrrK.", "..KKKK.."], { K: LINE, w: "#fff", r: "#e0483e" });
-  return zz || sad || mood === "one" ? L.svg() : L.svg("pet-open") + S.svg("pet-shut");
+  return zz || sad || mood === "one" || joy ? L.svg() : L.svg("pet-open") + S.svg("pet-shut");
 }
 function fist(cx, top, fw, bot, tx) { // 손가락 넷 + 손바닥 + 엄지
   const L = layer(), x0 = cx - fw * 2, w = fw * 4 + 1, up = [2, 0, 0, 2]; L.rr(x0, top + 5, w, bot - top - 5, Math.round(fw * .7), SKIN[0]);
@@ -62,10 +66,11 @@ function fist(cx, top, fw, bot, tx) { // 손가락 넷 + 손바닥 + 엄지
   const T = layer(); T.rr(x0 - 2, bot - 3, tx, fw > 6 ? 7 : 5, 2.5, SKIN[0]).shade(SKIN, 2).rect(x0 - 1 + tx - 5, bot - 2, 2, 2, SKIN[1]).out(); return [L, T];
 }
 const cache = {};
-export function petSvg(stage, mood) { const k = stage + mood; return cache[k] || (cache[k] = draw(stage, mood)); }
-function draw(stage, mood) {
+/* joy: 놀아준 기분 0~3. 불꽃은 밥, 얼굴은 기분을 나타낸다. 삐짐·잠·먹는 중에는 얼굴이 안 바뀐다 */
+export function petSvg(stage, mood, joy) { const j = stage && ["hungry", "one", "two", "full", "fire"].indexOf(mood) >= 0 ? joy || 0 : 0, k = stage + mood + j; return cache[k] || (cache[k] = draw(stage, mood, j)); }
+function draw(stage, mood, joy) {
   if (stage === 0) return egg(mood === "crack");
-  const baby = stage === 1, sad = mood === "sulk", low = mood === "hungry" ? .2 : sad ? .55 : mood === "sleep" ? .38 : mood === "one" ? .4 : mood === "full" ? .9 : 1, cx = 32, out = [];
+  const baby = stage === 1, sad = mood === "sulk", low = mood === "hungry" ? .2 : sad ? .55 : mood === "sleep" ? .38 : mood === "one" ? .4 : mood === "two" ? .66 : mood === "full" ? .9 : 1, cx = 32, out = [];
   const top = baby ? 46 : 30, bot = baby ? 72 : 60, fw = baby ? 6 : 9, hw = fw * 2;
   const F = function (f) { return flame(cx + .5, top + 6, (hw + 2) * (.72 + .28 * low), (baby ? 24 : 28) * low + 4, f); };
   if (mood === "fire") { // 세 명 이상: 온몸에서 불기운
@@ -86,18 +91,19 @@ function draw(stage, mood) {
     out.push(b.svg());
   }
   const hand = fist(cx, top, fw, bot, baby ? 14 : 18); out.push(hand[0].svg());
-  out.push(face(cx + (baby ? 0 : 1), baby ? 55 : 41, baby ? 6 : 8, mood, baby, !baby)); out.push(hand[1].svg());
+  out.push(face(cx + (baby ? 0 : 1), baby ? 55 : 41, baby ? 6 : 8, mood, baby, !baby && !joy, joy)); out.push(hand[1].svg());
   if (!baby) { // 손가락 반창고: 조직원의 훈장
     out.push(layer().rect(cx + 11, top + 5, 6, 4, "#fefad8").rect(cx + 13, top + 6, 2, 2, "#e08a5a").svg()); }
   if (stage === 3) { const H = layer(); H.poly([[13, 34], [32, 36], [52, 34], [52, 38], [32, 40], [13, 38]], RED[0]).poly([[51, 34], [59, 30], [57, 35], [61, 40], [51, 38]], RED[0]).shade(RED, 2).out(); H.rect(30, 36, 5, 4, "#fefad8"); out.push(H.svg()); }
   if (stage === 4) { const H = layer(); H.rr(16, 32, 14, 7, 2, BLK[0]).rr(35, 32, 14, 7, 2, BLK[0]).rect(29, 33, 7, 2, BLK[0]).out().line(19, 37, 22, 34, "#9fadd0").line(20, 37, 23, 34, "#9fadd0").line(38, 37, 41, 34, "#9fadd0").line(39, 37, 42, 34, "#9fadd0"); out.push(H.svg()); }
   if (stage === 5) { const H = layer(); H.poly([[19, 32], [17, 18], [25, 25], [32.5, 14], [40, 25], [48, 18], [46, 32]], GOLD[0]).shade(GOLD, 2).out(); H.rect(31, 26, 4, 4, "#d2382f").rect(23, 27, 3, 3, "#6f83b8").rect(40, 27, 3, 3, "#6f83b8"); out.push(H.svg()); }
-  const arm = function (r) { const a = layer(), x = baby ? (r ? 46 : 18) : r ? 48 : 17, y = baby ? 66 : 63, up = (mood === "full" || mood === "fire") && !baby; // 기분 좋으면 두 주먹 불끈
-    const c = baby ? SKIN : cloth, hx = r ? x + (up ? 6 : 3) : x - (up ? 6 : 3), hy = up ? y - 7 : y + 5; for (let i = 0; i <= 6; i++) a.ell(x + (hx - x) * i / 6, y + (hy - y) * i / 6, baby ? 2 : 3, baby ? 2 : 3, c[0]); a.shade(c, 2).out();
+  const arm = function (r) { const a = layer(), x = baby ? (r ? 46 : 18) : r ? 48 : 17, y = baby ? 66 : 63, up = (mood === "full" || mood === "fire" || joy > 1) && !baby; // 기분 좋으면 두 주먹 불끈
+    const c = baby ? SKIN : cloth, hx = r ? x + (up ? 6 : 3) : x - (up ? 6 : 3), hy = up ? y - (joy > 2 ? 15 : 7) : y + 5; for (let i = 0; i <= 6; i++) a.ell(x + (hx - x) * i / 6, y + (hy - y) * i / 6, baby ? 2 : 3, baby ? 2 : 3, c[0]); a.shade(c, 2).out();
     const f = layer(); f.rr(hx - (baby ? 3 : 4), hy - (baby ? 3 : 4), baby ? 6 : 8, baby ? 6 : 8, 2, SKIN[0]).shade(SKIN, 2).out(); if (!baby) f.line(hx - 2, hy - 4, hx - 2, hy - 2, LINE).line(hx + 1, hy - 4, hx + 1, hy - 2, LINE); return a.add(f); };
   if (sad) { const s = layer(); s.line(45, 71, 60, 44, "#8a5a2b").line(46, 71, 61, 44, "#8a5a2b").out(); const g = layer(); g.ell(57, 47, 6, 6, RED[0]).poly([[54, 42], [52, 37], [57, 40], [62, 37], [60, 43]], RED[0]).shade(RED, 2).out(); [[54, 46], [58, 44], [57, 49], [61, 47]].forEach(function (p) { g.rect(p[0], p[1], 2, 2, "#fefad8"); }); out.push(s.svg() + g.svg()); }
   out.push(arm(0).svg("pet-al") + arm(1).svg("pet-ar"));
   if (sad) out.push(layer().map(8, baby ? 44 : 30, ["..r.r..", "..r.r..", "rrr.rrr", ".......", "rrr.rrr", "..r.r..", "..r.r.."], { r: "#d2382f" }).svg());
+  if (joy > 1) { const N = { K: LINE, r: "#ab1817" }; out.push(layer().map(3, baby ? 40 : 34, [".KKKK", ".K..K", ".K..K", "KK.KK", "KK.KK"], N).map(baby ? 52 : 57, baby ? 34 : 24, ["r.r", "rrr", ".r."], N).svg("pet-zz")); }
   const z = mood === "sleep" ? layer().map(50, baby ? 40 : 22, ["KKKK", "..K.", ".K..", "KKKK"], { K: LINE }).map(56, baby ? 30 : 12, ["KKKKKK", "KKKKKK", "...KK.", "..KK..", ".KK...", "KKKKKK", "KKKKKK"], { K: LINE }).svg("pet-zz") : "";
   return '<g class="pet-b">' + out.join("") + "</g>" + z;
 }

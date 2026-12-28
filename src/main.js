@@ -7701,6 +7701,7 @@ function draw() {
   if (r.indexOf("room-") !== 0) { watchRoom(null); skWatch(null); smWatch(null); }
 
   if (r !== lastRoute) S.confirmDelete = false;
+  if (r !== "pet") PET.leave();
   if (r !== "games" && r.indexOf("cat-") !== 0 && !(S.inviteOpen && r.indexOf("room-") === 0)) watchPresence(false);
   if (r !== lastRoute) setTimeout(function () { presenceBeat(true); }, 800);
 
