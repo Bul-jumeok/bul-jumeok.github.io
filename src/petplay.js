@@ -39,13 +39,14 @@ export function initPlay(C) {
   /* 게임은 본문이 아니라 화면 전체를 덮는 창에 띄운다. 짧은 화면에서도 닫기가 늘 보이고, 본문을 다시 그려도 창은 그대로다 */
   const esc = function (e) { if (e.key === "Escape") close(); };
   const close = function () { if (G.stop) G.stop(); if (G.node) G.node.remove(); G.node = G.stop = null; document.documentElement.classList.remove("pp-lock"); document.removeEventListener("keydown", esc); C.render(); };
+  const bye = function () { C.sfx("petBye"); close(); };
   const show = function () { document.body.appendChild(G.node); document.documentElement.classList.add("pp-lock"); document.addEventListener("keydown", esc); G.node.focus({ preventScroll: true }); };
   function shell(title, r) {
     if (G.node) close();
     const pet = h("div", { class: "pp-pet" }), say = h("p", { class: "pet-say", "aria-live": "polite" }), body = h("div", { class: "pp-body" });
     const mood = function (m) { pet.className = "pp-pet pet-touch " + m; pet.replaceChildren(C.art(r.stage, m)); }; mood("full");
     const hop = function () { pet.classList.remove("pat"); void pet.offsetWidth; pet.classList.add("pat"); };
-    G.node = h("div", { class: "pp", role: "dialog", "aria-modal": "true", "aria-label": title, tabindex: "-1" }, h("div", { class: "pp-top" }, h("b", { text: title }), h("button", { type: "button", class: "pp-x", "aria-label": "그만 놀기", text: "✕", onclick: close })), h("div", { class: "pp-room" }, say, h("div", { class: "pet-rug" }), pet), body, h("button", { type: "button", class: "pp-quit", text: "그만 놀기", onclick: close }));
+    G.node = h("div", { class: "pp", role: "dialog", "aria-modal": "true", "aria-label": title, tabindex: "-1" }, h("div", { class: "pp-top" }, h("b", { text: title }), h("button", { type: "button", class: "pp-x", "aria-label": "그만 놀기", text: "✕", onclick: bye })), h("div", { class: "pp-room" }, say, h("div", { class: "pet-rug" }), pet), body, h("button", { type: "button", class: "pp-quit", text: "그만 놀기", onclick: bye }));
     return { pet: pet, say: say, body: body, mood: mood, hop: hop };
   }
   /* 주먹 맞대기: 왔다 갔다 하는 주먹이 가운데 올 때 누른다. 여덟 번, 점점 빨라진다 */
@@ -55,10 +56,10 @@ export function initPlay(C) {
     const pos = function () { const p = 1500 - n * 125, k = (performance.now() - t0) % p / p; return k < .5 ? k * 2 : 2 - k * 2; };
     const tick = function () { if (on) mark.style.left = pos() * 100 + "%"; raf = requestAnimationFrame(tick); }, score = function () { info.textContent = Math.min(n + 1, ROUNDS) + " / " + ROUNDS + " · " + pts + "점" + (combo > 1 ? " · " + combo + "연속!" : ""); };
     const next = function () { t0 = performance.now() - Math.random() * 300; on = true; btn.textContent = "쾅!"; score(); };
-    const end = function () { on = false; const w = pts >= 20 ? "이 정도면 의형제다!!" : pts >= 12 ? "손맛 좋은데? 한 판 더?" : "…주먹이 좀 약하네."; U.say.textContent = w; U.mood(pts >= 20 ? "fire" : pts >= 12 ? "full" : "one"); info.textContent = pts + "점 / " + ROUNDS * 3 + "점"; btn.textContent = "한 판 더"; n = 0; save(pts); };
+    const end = function () { on = false; const w = pts >= 20 ? "이 정도면 의형제다!!" : pts >= 12 ? "손맛 좋은데? 한 판 더?" : "…주먹이 좀 약하네."; U.say.textContent = w; C.sfx("petEnd", pts >= 20 ? 2 : pts >= 12 ? 1 : 0); U.mood(pts >= 20 ? "fire" : pts >= 12 ? "full" : "one"); info.textContent = pts + "점 / " + ROUNDS * 3 + "점"; btn.textContent = "한 판 더"; n = 0; save(pts); };
     const hit = function () {
-      if (!on) { if (Date.now() < wait) return; if (n === 0) { pts = combo = 0; U.mood("full"); U.say.textContent = "간다!"; next(); } return; }
-      on = false; const off = Math.abs(pos() - .5), s = off < .06 ? 3 : off < .15 ? 1 : 0; pts += s; combo = s ? combo + 1 : 0; n++; C.sfx(s === 3 ? "ding" : s ? "pop" : "click"); U.say.textContent = s === 3 ? "쾅!!! 퍼펙트!" : s ? "오, 닿았어!" : "헛손질…"; if (s) U.hop(); U.mood(s === 3 ? "fire" : s ? "full" : "one"); if (s) U.hop(); score(); wait = Date.now() + 650;
+      if (!on) { if (Date.now() < wait) return; if (n === 0) { pts = combo = 0; U.mood("full"); U.say.textContent = "간다!"; C.sfx("petGo"); next(); } return; }
+      on = false; const off = Math.abs(pos() - .5), s = off < .06 ? 3 : off < .15 ? 1 : 0; pts += s; combo = s ? combo + 1 : 0; n++; C.sfx(s === 3 ? "petPerfect" : s ? "petHit" : "petMiss", combo); U.say.textContent = s === 3 ? "쾅!!! 퍼펙트!" : s ? "오, 닿았어!" : "헛손질…"; if (s) U.hop(); U.mood(s === 3 ? "fire" : s ? "full" : "one"); if (s) U.hop(); score(); wait = Date.now() + 650;
       setTimeout(function () { if (!mark.isConnected) return; if (n >= ROUNDS) end(); else next(); }, 650);
     };
     btn.addEventListener("pointerdown", function (e) { e.preventDefault(); hit(); }); btn.addEventListener("click", function (e) { if (!e.detail) hit(); }); tick(); G.stop = function () { on = false; cancelAnimationFrame(raf); }; show();
@@ -68,7 +69,7 @@ export function initPlay(C) {
     const U = shell("가위바위보", r), N = ["✌️ 가위", "✊ 바위", "🖐️ 보"], out = h("p", { class: "pp-info", text: "마스코트는 주먹이라 바위밖에 못 내요. 아마도요." }); let paper = 0, me = 0, pet = 0; U.say.textContent = "안 내면 진다! 가위바위…";
     const go = function (x) { if (save) { save(); save = null; } const y = x === 2 && paper >= 2 && Math.random() < .75 ? 0 : 1; paper = x === 2 ? y === 0 ? 0 : paper + 1 : 0; const w = (x - y + 3) % 3; if (w === 1) me++; if (w === 2) pet++;
       U.say.textContent = y === 0 ? "가위! 손가락 있는 거 몰랐지? ㅋㅋ" : w === 1 ? ["또 보야?! 나 주먹인 거 알면서!", "치사하다 진짜…", "한 번만 더 보 내면 나 화낸다."][Math.min(2, paper - 1)] : w === 2 ? "바위 승! 가위를 왜 내 ㅋㅋㅋ" : "찌찌뽕! 주먹끼리 통했다.";
-      U.mood(w === 1 ? "sulk" : w === 2 ? "fire" : "full"); U.hop(); C.sfx(w === 1 ? "ding" : "pop"); out.textContent = "나 " + N[x] + " · 마스코트 " + N[y] + "  |  " + me + " : " + pet; };
+      U.mood(w === 1 ? "sulk" : w === 2 ? "fire" : "full"); U.hop(); C.sfx(y === 0 ? "petTrick" : w === 1 ? "petRpsWin" : w === 2 ? "petRpsLose" : "petRpsDraw"); out.textContent = "나 " + N[x] + " · 마스코트 " + N[y] + "  |  " + me + " : " + pet; };
     U.body.append(out, h("div", { class: "pp-rps" }, N.map(function (t, i) { return h("button", { type: "button", class: "tc-btn", text: t, onclick: function () { go(i); } }); }))); show();
   }
   return { G: G, bump: bump, rps: rps, close: close };

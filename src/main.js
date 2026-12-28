@@ -1,3 +1,4 @@
+import { petSfx } from "./petsfx.js";
 import { initializeApp } from "firebase/app";
 import {
   getAuth, connectAuthEmulator, onAuthStateChanged, signInAnonymously,
@@ -339,10 +340,11 @@ const SFX = {
     tone(392, 0.5, { type: "triangle", gain: 0.06, at: 0.2 }); tone(311, 0.8, { type: "triangle", gain: 0.06, at: 0.6 });
   }
 };
-function sfx(name) {
+Object.assign(SFX, petSfx(tone, hiss));
+function sfx(name, arg) {
   if (EMU) (window.__sfxLog = window.__sfxLog || []).push(name);
   if (!SND.on) return;
-  try { SFX[name](); } catch (e) {}
+  try { SFX[name](arg); } catch (e) {}
 }
 /* ---------- 배경음악: 직접 합성한 잔잔한 루프 (저작권 걱정 없음) ---------- */
 const BGM = { on: true, mood: null, master: null, timer: null, next: 0, bar: 0 };
