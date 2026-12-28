@@ -25,6 +25,7 @@ export const FOODS = [
 ];
 export const STAGES = [["알", 0], ["불씨", 0], ["꼬마불", 15], ["행동대원", 50], ["부두목", 130], ["전설의 불주먹", 365]];
 export const FEAST = 6; // 이만큼 오면 스페셜: 푸른 불꽃 + 놀아주지 않아도 기분 최고
+export const WAKE = 7; // 밤 12시부터 이 시각까지 잔다. 일어날 때 꿈과 해몽이 공개된다
 export const NEED = 3; // 하루에 이만큼은 와야 안 굶은 날
 export const FREE = ["르네모"]; // 깍두기: 밥은 똑같이 줄 수 있지만 가출 책임과 굶김 순위에서는 빠진다
 export const dayOf = function (ms) { return Math.floor((ms + 9 * 36e5) / 864e5); };
@@ -73,7 +74,7 @@ const SAY = {
 };
 export function initPet(C) {
   const h = C.h, S = C.S, F = C.F, db = C.db, toast = C.toast, render = C.render;
-  const T = { docs: [], state: "", off: null, eat: null, awake: 0, say: 0, pats: 0, busy: false, naming: false };
+  const T = { docs: [], state: "", off: null, eat: null, tick: null, say: 0, pats: 0, busy: false, naming: false };
   const now = function () { return C.now ? C.now() : Date.now(); }, crew = function () { return S.members.filter(function (m) { return !m.guest; }); }, ids = function () { return crew().map(function (m) { return m.id; }); };
   const nick = function (id) { const m = crew().filter(function (x) { return x.id === id; })[0]; return m ? m.nick : "?"; }, names = function (l) { return l.length > 1 && l.length === crew().filter(function (m) { return FREE.indexOf(m.nick) < 0; }).length && !l.some(function (i) { return FREE.indexOf(nick(i)) >= 0; }) ? "깍두기 빼고 전원" : l.length === crew().length ? "전원" : l.map(nick).join(", "); };
   const date = function (d) { const x = new Date(d * 864e5); return x.getUTCMonth() + 1 + "월 " + x.getUTCDate() + "일"; };
@@ -81,19 +82,23 @@ export function initPet(C) {
   const JOY = [["나랑 놀아준 거 안 잊을게.", "오늘 좀 재밌는데?", "한 판 더 안 할래?"], ["으하하하 신난다!!", "오늘 최고야. 너희가 최고야!", "춤이 절로 나온다~", "밥 안 먹어도 배부… 아니 밥은 줘."], ["꺄아아아아 다 모였다!!!!!", "나 지금 날 수 있을 것 같아!!!", "불주먹조직 영원하라!!!", "오늘을 기념일로 정하자!!!"]];
   const more = function (n) { return n === NEED - 1 ? "한 명만 더" : "두 명 더"; };
   const lv = function (r) { return r.feast ? 3 : joyLv(r.joy.length); };
-  const lineOf = function (r) { if (r.om && T.say % 4 === 0 && ["sulk", "sleep"].indexOf(r.mood) < 0) { const l = OMENS[r.om].say; return l[(T.say / 4 + r.day) % l.length]; } const k = T.say, happy = lv(r) && (["hungry", "one", "two", "fire"].indexOf(r.mood) >= 0 || r.mood === "feast" && joyLv(r.joy.length) > 2) && k % 3 !== 0, l = r.mood === "sulk" && lv(r) > 1 ? ["…놀아준 건 고마운데 밥은?", "조금은 풀렸어. 조금은."] : happy ? JOY[lv(r) - 1] : SAY[r.state === "none" ? "egg" : r.mood] || [""]; return l[(k + r.day) % l.length]; };
-  function info() { const t = dayOf(now()), g = ids(), fr = crew().filter(function (m) { return FREE.indexOf(m.nick) >= 0; }).map(function (m) { return m.id; }), r = petSim(T.docs, t, g, fr), l = petName(T.docs, g), hr = new Date(now() + 9 * 36e5).getUTCHours(); r.day = t; r.free = fr; r.names = l; r.joy = joyOf(T.docs, t, g); r.feast = r.state === "fire" && r.n >= FEAST; r.name = l.length ? l[0].name : ""; r.mood = hr >= 2 && hr < 6 && r.state === "fire" && Date.now() > T.awake ? "sleep" : r.feast ? "feast" : r.state; omen(r, g); return r; }
+  const lineOf = function (r) { if (r.mood === "sleep" && T.say % 2 === 0 && mutter(r)) return mutter(r); if (r.om && T.say % 4 === 0 && ["sulk", "sleep"].indexOf(r.mood) < 0) { const l = OMENS[r.om].say; return l[(T.say / 4 + r.day) % l.length]; } const k = T.say, happy = lv(r) && (["hungry", "one", "two", "fire"].indexOf(r.mood) >= 0 || r.mood === "feast" && joyLv(r.joy.length) > 2) && k % 3 !== 0, l = r.mood === "sulk" && lv(r) > 1 ? ["…놀아준 건 고마운데 밥은?", "조금은 풀렸어. 조금은."] : happy ? JOY[lv(r) - 1] : SAY[r.state === "none" ? "egg" : r.mood] || [""]; return l[(k + r.day) % l.length]; };
+  function info() { const t = dayOf(now()), g = ids(), fr = crew().filter(function (m) { return FREE.indexOf(m.nick) >= 0; }).map(function (m) { return m.id; }), r = petSim(T.docs, t, g, fr), l = petName(T.docs, g), hr = new Date(now() + 9 * 36e5).getUTCHours(); r.day = t; r.free = fr; r.names = l; r.joy = joyOf(T.docs, t, g); r.feast = r.state === "fire" && r.n >= FEAST; r.name = l.length ? l[0].name : ""; r.night = hr < WAKE; r.shown = t - (r.night ? 2 : 1); wake(hr); r.mood = r.night && ["hungry", "one", "two", "fire"].indexOf(r.state) >= 0 ? "sleep" : r.feast ? "feast" : r.state; omen(r, g); return r; }
+  /* 보고 있는 동안 자정이나 기상 시각이 되면 화면을 새로 그린다 */
+  function wake(hr) { if (T.tick) return; const t = now() + 9 * 36e5, end = Math.floor(t / 864e5) * 864e5 + (hr < WAKE ? WAKE : 24) * 36e5; T.tick = setTimeout(function () { T.tick = null; render(); }, end - t + 500); }
+  /* 잠꼬대: 아침에 공개될 꿈에서 하룻밤에 딱 한 대목만 흘린다 */
+  function mutter(r) { const p = dreamOf(T.docs, r.day - 1, ids()), l = p.parts.filter(function (x) { return x.by; }); return l.length ? "음냐… " + l[r.day * 7 % l.length].x + "… zzz" : ""; }
   /* 어젯밤 꿈이 있으면 오늘 하루 해몽 효과. 악몽은 세 명이 놀아주거나 스페셜이면 풀린다 */
-  function omen(r, g) { r.om = ""; r.omen = ""; if (["none", "egg", "away"].indexOf(r.state) >= 0 || !dreamOf(T.docs, r.day - 1, g).who.length) return; r.omen = omenOf(r.day - 1); r.cured = r.omen === "scare" && (r.joy.length >= CURE || r.feast); r.om = r.cured ? "" : r.omen; }
+  function omen(r, g) { r.om = ""; r.omen = ""; if (r.night || ["none", "egg", "away"].indexOf(r.state) >= 0 || !dreamOf(T.docs, r.day - 1, g).who.length) return; r.omen = omenOf(r.day - 1); r.cured = r.omen === "scare" && (r.joy.length >= CURE || r.feast); r.om = r.cured ? "" : r.omen; }
   function art(stage, mood, cls, label, joy, om) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 64 80"); s.setAttribute("shape-rendering", "crispEdges"); s.setAttribute("class", "pet-svg " + (cls || "")); if (label) { s.setAttribute("role", "img"); s.setAttribute("aria-label", label); } else s.setAttribute("aria-hidden", "true"); s.innerHTML = petSvg(stage, mood, joy, om); return s; }
   const P = initPlay({ h: h, render: render, sfx: C.sfx, art: art });
   const write = function (o) { const me = C.me(); return F.setDoc(F.doc(db, "rooms", "pet", "live", C.uid() + "-" + me.id), Object.assign({ uid: C.uid(), m: me.id }, o), { merge: true }); };
   const seen = function (d) { try { if (d != null) localStorage.setItem("bf-dream", d); return +localStorage.getItem("bf-dream") || 0; } catch (e) { return 0; } };
   const title = function (r) { return r.name || "본부 마스코트"; };
-  function status(r) { const n = Object.keys(r.today).length; return { none: "본부 앞에 수상한 알이 놓여 있어요", egg: "알이 따뜻해지는 중 · " + r.warm.length + "/3명", hungry: "배고파해요 · 오늘 아직 아무도 밥을 안 줬어요", one: r.missed ? "아직 삐져 있어요 · 두 명 더 오면 풀려요" : "간에 기별도 안 가요 · 두 명 더 오면 안 굶어요", two: r.missed ? "아직 삐져 있어요 · 한 명만 더 오면 풀려요" : "거의 다 왔어요 · 한 명만 더 오면 안 굶어요", fire: (r.feast ? "스페셜! 푸른 불꽃 · 오늘 " : "기운이 활활! · 오늘 ") + n + "명이 밥 줬어요", sulk: "삐졌어요! 오늘 세 명이 안 오면 가출해요", away: "가출했어요… 찾으러 가기" }[r.state]; }
+  function status(r) { const n = Object.keys(r.today).length; if (r.mood === "sleep") return "쿨쿨 자는 중 · 아침 " + WAKE + "시에 일어나요" + (n ? " · 오늘 " + n + "명이 밥 줬어요" : ""); return { none: "본부 앞에 수상한 알이 놓여 있어요", egg: "알이 따뜻해지는 중 · " + r.warm.length + "/3명", hungry: "배고파해요 · 오늘 아직 아무도 밥을 안 줬어요", one: r.missed ? "아직 삐져 있어요 · 두 명 더 오면 풀려요" : "간에 기별도 안 가요 · 두 명 더 오면 안 굶어요", two: r.missed ? "아직 삐져 있어요 · 한 명만 더 오면 풀려요" : "거의 다 왔어요 · 한 명만 더 오면 안 굶어요", fire: (r.feast ? "스페셜! 푸른 불꽃 · 오늘 " : "기운이 활활! · 오늘 ") + n + "명이 밥 줬어요", sulk: "삐졌어요! 오늘 세 명이 안 오면 가출해요", away: "가출했어요… 찾으러 가기" }[r.state]; }
   function entry() {
     watch(); if (T.state !== "ok") return null; const r = info();
-    return h("button", { type: "button", class: "px-win gc-event pet-entry", onclick: function () { C.sfx(r.state === "away" ? "petBye" : "petVoice", r.mood); C.go("pet"); } }, r.state === "away" ? h("span", { class: "gc-event-ico", "aria-hidden": "true", text: "🏚️" }) : art(r.stage || 0, r.mood, "mini", "", lv(r), r.om), h("span", null, h("b", { text: title(r) }), h("small", { text: (dreamOf(T.docs, r.day - 1, ids()).who.length && seen() < r.day - 1 ? "🌙 새 꿈 공개! · " : "") + status(r) })), h("span", { class: "arr", text: "→" }));
+    return h("button", { type: "button", class: "px-win gc-event pet-entry", onclick: function () { C.sfx(r.state === "away" ? "petBye" : "petVoice", r.mood); C.go("pet"); } }, r.state === "away" ? h("span", { class: "gc-event-ico", "aria-hidden": "true", text: "🏚️" }) : art(r.stage || 0, r.mood, "mini", "", lv(r), r.om), h("span", null, h("b", { text: title(r) }), h("small", { text: (dreamOf(T.docs, r.shown, ids()).who.length && seen() < r.shown ? "🌙 새 꿈 공개! · " : "") + status(r) })), h("span", { class: "arr", text: "→" }));
   }
   async function feed(r, i) {
     const me = C.me(); if (!me || T.busy || r.today[me.id] != null) return; T.busy = true;
@@ -117,10 +122,10 @@ export function initPet(C) {
     if (r.state === "away") return h("div", { class: "pet-room away" }, h("div", { class: "pet-note" }, h("b", { text: "찾지 마세요" }), h("span", { text: "밥도 안 주는 조직은 나도 필요 없음" }), h("em", { text: "- " + (r.name || "마스코트") })), h("div", { class: "pet-rug" }));
     const hearts = h("div", { class: "pet-hearts", "aria-hidden": "true" });
     const b = h("button", { type: "button", class: "pet-touch " + mood + (lv(r) > 1 && r.mood !== "sulk" && r.mood !== "sleep" ? " joy joy" + lv(r) : "") + (r.om ? " om-" + r.om : ""), "aria-label": title(r) + " 쓰다듬기", onclick: function () {
-      T.pats++; T.say++; const plain = !r.om || r.mood === "sulk" || r.mood === "sleep"; if (plain || r.om === "luck" || r.om === "seer") C.sfx("petVoice", r.state === "none" ? "egg" : r.mood); if (!plain) { const k = r.om; if (k === "luck" || k === "seer") setTimeout(function () { C.sfx("petOmen", k); }, 350); else C.sfx("petOmen", k); } if (r.mood === "sleep") { T.awake = Date.now() + 6e4; render(); toast("깼어요! 지금 기운을 보여줄게요."); return; } bub.textContent = lineOf(r); b.classList.remove("pat"); void b.offsetWidth; b.classList.add("pat");
-      const x = h("i", { text: r.mood === "sulk" ? "💢" : r.om === "luck" ? "福" : "♥", style: "left:" + (30 + Math.random() * 40) + "%" }); hearts.appendChild(x); setTimeout(function () { x.remove(); }, 1100); } }, art(st, st === 0 && r.state === "egg" && r.warm.length > 1 ? "crack" : mood, "", "", lv(r), r.om));
+      T.pats++; T.say++; const plain = !r.om || r.mood === "sulk" || r.mood === "sleep"; if (plain || r.om === "luck" || r.om === "seer") C.sfx("petVoice", r.state === "none" ? "egg" : r.mood); if (!plain) { const k = r.om; if (k === "luck" || k === "seer") setTimeout(function () { C.sfx("petOmen", k); }, 350); else C.sfx("petOmen", k); } bub.textContent = lineOf(r); b.classList.remove("pat"); void b.offsetWidth; b.classList.add("pat");
+      const x = h("i", { text: r.mood === "sulk" ? "💢" : r.mood === "sleep" ? "z" : r.om === "luck" ? "福" : "♥", style: "left:" + (30 + Math.random() * 40) + "%" }); hearts.appendChild(x); setTimeout(function () { x.remove(); }, 1100); } }, art(st, st === 0 && r.state === "egg" && r.warm.length > 1 ? "crack" : mood, "", "", lv(r), r.om));
     const bub = h("p", { class: "pet-say", "aria-live": "polite", text: say });
-    return h("div", { class: "pet-room p-" + r.state + (r.feast ? " p-feast" : lv(r) > 2 && r.state === "fire" ? " p-joy3" : "") }, lv(r) > 2 && r.mood !== "sulk" ? h("div", { class: "pet-conf", "aria-hidden": "true" }, Array.from({ length: 18 }, function (_, i) { return h("i", { style: "left:" + (i * 37 % 97 + 1) + "%;top:" + (i * 53 % 88) + "%;animation-delay:-" + (i * 0.37 % 2.6).toFixed(2) + "s" }); })) : null, bub, h("div", { class: "pet-rug" }), b, hearts, T.eat ? h("span", { class: "pet-food", "aria-hidden": "true", style: "animation-delay:-" + ms + "ms", text: FOODS[T.eat.f][0] }) : null);
+    return h("div", { class: "pet-room p-" + r.state + (r.feast ? " p-feast" : lv(r) > 2 && r.state === "fire" ? " p-joy3" : "") + (r.mood === "sleep" ? " p-night" : "") }, r.mood === "sleep" ? h("div", { class: "pet-moon", "aria-hidden": "true" }) : null, lv(r) > 2 && r.mood !== "sulk" && r.mood !== "sleep" ? h("div", { class: "pet-conf", "aria-hidden": "true" }, Array.from({ length: 18 }, function (_, i) { return h("i", { style: "left:" + (i * 37 % 97 + 1) + "%;top:" + (i * 53 % 88) + "%;animation-delay:-" + (i * 0.37 % 2.6).toFixed(2) + "s" }); })) : null, bub, h("div", { class: "pet-rug" }), b, hearts, T.eat ? h("span", { class: "pet-food", "aria-hidden": "true", style: "animation-delay:-" + ms + "ms", text: FOODS[T.eat.f][0] }) : null);
   }
   /* 오늘의 해몽 띠: 무슨 꿈이었고 오늘 뭐가 달라졌는지 */
   function omenBox(r) {
@@ -152,8 +157,8 @@ export function initPet(C) {
         h("button", { type: "button", class: "tc-vote", text: "단톡방에 자랑", onclick: async function () { const t = "🌙 " + title(r) + "의 꿈 (" + date(d.day) + ")\n\n“" + dreamText(d) + "”\n\n🔮 해몽: " + OMENS[omenOf(d.day)].name + "\n" + readOmen(d) + "\n\n재료 준 사람: " + d.who.map(nick).join(", ") + "\n오늘 재료 넣기 👉 " + location.origin + location.pathname + "#pet"; try { await navigator.clipboard.writeText(t); toast("복사했어요. 단톡방에 붙여넣어 주세요!"); } catch (e) { window.prompt("이 글을 복사해 주세요", t); } } })));
   }
   function dreamBox(r) {
-    if (r.state === "none" || r.state === "egg") return null; const g = ids(), me = C.me(), now0 = dreamOf(T.docs, r.day, g), n = now0.who.length, past = []; // 몇 명이 넣든 꿈은 다음 날 공개
-    for (let t = r.day - 1; t >= Math.max(r.first, r.day - 120); t--) { const d = dreamOf(T.docs, t, g); if (d.who.length) past.push(d); }
+    if (r.state === "none" || r.state === "egg") return null; const g = ids(), me = C.me(), now0 = dreamOf(T.docs, r.day, g), n = now0.who.length, past = []; // 몇 명이 넣든 꿈은 다음 날 아침에 공개
+    for (let t = r.shown; t >= Math.max(r.first, r.day - 120); t--) { const d = dreamOf(T.docs, t, g); if (d.who.length) past.push(d); }
     const last = past[0], best = past.slice(1).filter(function (d) { return d.lol.length; }).sort(function (a, b) { return b.lol.length - a.lol.length; })[0], old = past.slice(1, 8); if (last) setTimeout(function () { seen(last.day); }, 0);
     const done = me && now0.who.indexOf(me.id) >= 0; let f = null;
     if (me && !done && r.state !== "away") {
@@ -162,9 +167,10 @@ export function initPet(C) {
         try { await write({ dr: { [r.day]: { s: k, x: t } } }); S.drafts["pet-dream"] = ""; C.sfx("petDream"); toast("‘" + t + "’ 꿈에 넣었어요. 아무한테도 말하지 마세요!"); } catch (er) { toast(C.errText(er)); } T.busy = false; render(); } },
         h("p", { class: "pd-q" }, h("small", { text: "오늘 내 칸" }), h("b", { text: S0.q })), inp, h("button", { type: "submit", class: "tc-btn", disabled: !S.user, text: "꿈에 넣기" }));
     }
-    return h("div", { class: "tc-sec pd" }, h("h3", { text: "꿈 먹이기" }), h("p", { text: "매일 한 칸씩, 사람마다 다른 칸을 몰래 채워요. " + title(r) + " 꿈에서 전부 섞여요. 꿈은 다음 날 공개! 꿈마다 해몽이 붙어서 그날 하루 모습이 달라져요." + (me && r.free.indexOf(me.id) >= 0 ? "\n깍두기 칸은 넣어도 되고 안 넣어도 돼요. 안 넣으면 그 칸 없이 꿈이 이어져요." : "") }),
+    return h("div", { class: "tc-sec pd" }, h("h3", { text: "꿈 먹이기" }), h("p", { text: "매일 한 칸씩, 사람마다 다른 칸을 몰래 채워요. " + title(r) + " 꿈에서 전부 섞여요. 꿈은 다음 날 아침 " + WAKE + "시, 일어날 때 공개! 꿈마다 해몽이 붙어서 그날 하루 모습이 달라져요." + (me && r.free.indexOf(me.id) >= 0 ? "\n깍두기 칸은 넣어도 되고 안 넣어도 돼요. 안 넣으면 그 칸 없이 꿈이 이어져요." : "") }),
       h("div", { class: "pd-dots", role: "img", "aria-label": "오늘 재료 " + now0.who.length + "개" }, g.map(function (_, i) { return h("i", { class: i < n ? "on" : "" }); }), h("span", { text: "오늘 재료 " + n + "/" + g.length })),
-      f || (r.state === "away" ? h("p", { text: "가출 중이라 꿈을 꿀 수 없어요. 먼저 불러와 주세요." }) : done ? h("p", { class: "pd-wait", text: "내 재료는 넣었어요. 내일 어떤 꿈이 나올지 기대하세요!" }) : null),
+      f || (r.state === "away" ? h("p", { text: "가출 중이라 꿈을 꿀 수 없어요. 먼저 불러와 주세요." }) : done ? h("p", { class: "pd-wait", text: "내 재료는 넣었어요. 내일 아침 " + WAKE + "시에 어떤 꿈이 나올지 기대하세요!" }) : null),
+      r.night && dreamOf(T.docs, r.day - 1, g).who.length ? h("p", { class: "pd-wait", text: "🌙 지금 꿈꾸는 중이에요. 아침 " + WAKE + "시에 일어나면 공개! 쓰다듬으면 잠꼬대를 할지도 몰라요." }) : null,
       last ? dreamCard(r, last, true) : null, best && best.lol.length > (last ? 0 : -1) ? h("div", { class: "pd-best" }, h("h4", { text: "역대급 꿈" }), dreamCard(r, best)) : null,
       old.length ? h("details", null, h("summary", { text: "지난 꿈 일기 보기" }), old.map(function (d) { return dreamCard(r, d); })) : null);
   }
@@ -195,7 +201,7 @@ export function initPet(C) {
       stageBox(r), omenBox(r), st ? h("div", { class: "pet-exp" }, h("div", { class: "pet-bar", role: "img", "aria-label": "성장 " + r.exp }, h("i", { style: "width:" + (r.next > 0 ? Math.max(4, Math.round((r.exp - lo) / (hi - lo) * 100)) : 100) + "%" })), h("span", { text: r.next > 0 ? STAGES[st + 1][0] + "까지 밥 " + r.next + "번" : "끝까지 다 컸어요!" })) : null,
       st && r.state !== "away" ? h("div", { class: "pet-power", role: "img", "aria-label": "오늘 " + r.n + "명이 밥을 줬어요" }, [["1명", "시들시들"], ["2명", "아직 출출"], ["3명", "활활"], ["6명 이상", "스페셜"]].map(function (x, i) { return h("div", { class: r.n >= [1, 2, 3, FEAST][i] ? "on" : "" }, h("b", { text: x[1] }), h("span", { text: x[0] })); })) : null,
       feedBox(r), playBox(r), dreamBox(r), nameBox(r), r.first ? records(r) : null,
-      h("div", { class: "tc-sec peri" }, h("h3", { text: "돌보는 법" }), h("p", { text: "하루에 세 명은 밥을 줘야 안 굶어요. 한 명이면 시들시들, 두 명이면 아직 출출, 세 명부터는 활활 타올라요. 여섯 명 이상 주면 스페셜 푸른 불꽃이 되고, 안 놀아줘도 바로 기분 최고예요. 하루 굶으면 삐지고, 이틀 연속 굶으면 가출해요.\n놀아준 사람이 1명, 3명, 6명으로 늘 때마다 얼굴이 밝아지고 불꽃도 커져요.\n가출 책임자는 그때 밥을 가장 오래 안 준 사람이에요. 똑같이 오래 안 왔으면 모두 책임자예요. 깍두기 " + FREE.join(", ") + "는 빼줘요." }))));
+      h("div", { class: "tc-sec peri" }, h("h3", { text: "돌보는 법" }), h("p", { text: "하루에 세 명은 밥을 줘야 안 굶어요. 한 명이면 시들시들, 두 명이면 아직 출출, 세 명부터는 활활 타올라요. 여섯 명 이상 주면 스페셜 푸른 불꽃이 되고, 안 놀아줘도 바로 기분 최고예요. 하루 굶으면 삐지고, 이틀 연속 굶으면 가출해요.\n밤 12시에 잠들어서 아침 " + WAKE + "시에 일어나요. 자는 동안에도 밥은 줄 수 있어요.\n놀아준 사람이 1명, 3명, 6명으로 늘 때마다 얼굴이 밝아지고 불꽃도 커져요.\n가출 책임자는 그때 밥을 가장 오래 안 준 사람이에요. 똑같이 오래 안 왔으면 모두 책임자예요. 깍두기 " + FREE.join(", ") + "는 빼줘요." }))));
   }
   return { entry: entry, screen: screen, T: T, leave: function () { T.was = null; if (P.G.node) P.close(); } };
 }
