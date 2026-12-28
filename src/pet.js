@@ -24,6 +24,7 @@ export const FOODS = [
 ];
 export const STAGES = [["알", 0], ["불씨", 0], ["꼬마불", 15], ["행동대원", 50], ["부두목", 130], ["전설의 불주먹", 365]];
 export const FEAST = 6; // 이만큼 오면 스페셜: 푸른 불꽃 + 놀아주지 않아도 기분 최고
+export const DREAM = 5; // 꿈 재료가 이만큼 모이면 그날 바로 공개
 export const NEED = 3; // 하루에 이만큼은 와야 안 굶은 날
 export const FREE = ["르네모"]; // 깍두기: 밥은 똑같이 줄 수 있지만 가출 책임과 굶김 순위에서는 빠진다
 export const dayOf = function (ms) { return Math.floor((ms + 9 * 36e5) / 864e5); };
@@ -143,7 +144,7 @@ export function initPet(C) {
         h("button", { type: "button", class: "tc-vote", text: "단톡방에 자랑", onclick: async function () { const t = "🌙 " + title(r) + "의 꿈 (" + date(d.day) + ")\n\n“" + dreamText(d) + "”\n\n재료 준 사람: " + d.who.map(nick).join(", ") + "\n오늘 재료 넣기 👉 " + location.origin + location.pathname + "#pet"; try { await navigator.clipboard.writeText(t); toast("복사했어요. 단톡방에 붙여넣어 주세요!"); } catch (e) { window.prompt("이 글을 복사해 주세요", t); } } })));
   }
   function dreamBox(r) {
-    if (r.state === "none" || r.state === "egg") return null; const g = ids(), me = C.me(), now0 = dreamOf(T.docs, r.day, g), duty = g.filter(function (m) { return r.free.indexOf(m) < 0; }), put = duty.filter(function (m) { return now0.who.indexOf(m) >= 0; }).length, extra = now0.who.length - put, all = put >= duty.length, past = []; // 깍두기는 안 넣어도 공개되고, 넣으면 섞인다
+    if (r.state === "none" || r.state === "egg") return null; const g = ids(), me = C.me(), now0 = dreamOf(T.docs, r.day, g), n = now0.who.length, all = n >= DREAM, past = []; // 다섯 명이 넣으면 바로 공개. 그 뒤에 넣어도 그날 안에는 섞인다
     for (let t = r.day - (all ? 0 : 1); t >= Math.max(r.first, r.day - 120); t--) { const d = dreamOf(T.docs, t, g); if (d.who.length) past.push(d); }
     const last = past[0], best = past.slice(1).filter(function (d) { return d.lol.length; }).sort(function (a, b) { return b.lol.length - a.lol.length; })[0], old = past.slice(1, 8); if (last) setTimeout(function () { seen(last.day); }, 0);
     const done = me && now0.who.indexOf(me.id) >= 0; let f = null;
@@ -153,8 +154,8 @@ export function initPet(C) {
         try { await write({ dr: { [r.day]: { s: k, x: t } } }); S.drafts["pet-dream"] = ""; C.sfx("petDream"); toast("‘" + t + "’ 꿈에 넣었어요. 아무한테도 말하지 마세요!"); } catch (er) { toast(C.errText(er)); } T.busy = false; render(); } },
         h("p", { class: "pd-q" }, h("small", { text: "오늘 내 칸" }), h("b", { text: S0.q })), inp, h("button", { type: "submit", class: "tc-btn", disabled: !S.user, text: "꿈에 넣기" }));
     }
-    return h("div", { class: "tc-sec pd" }, h("h3", { text: "꿈 먹이기" }), h("p", { text: "매일 한 칸씩, 사람마다 다른 칸을 몰래 채워요. " + title(r) + " 꿈에서 전부 섞여요. 다음 날 공개, 모두 채우면 바로 공개!" + (me && r.free.indexOf(me.id) >= 0 ? "\n깍두기는 넣어도 되고 안 넣어도 돼요." : "") }),
-      h("div", { class: "pd-dots", role: "img", "aria-label": "오늘 재료 " + now0.who.length + "개" }, duty.map(function (_, i) { return h("i", { class: i < put ? "on" : "" }); }), h("span", { text: "오늘 재료 " + put + "/" + duty.length + (extra ? " + 깍두기" : "") })),
+    return h("div", { class: "tc-sec pd" }, h("h3", { text: "꿈 먹이기" }), h("p", { text: "매일 한 칸씩, 사람마다 다른 칸을 몰래 채워요. " + title(r) + " 꿈에서 전부 섞여요. 다음 날 공개, 다섯 명이 채우면 바로 공개!" + (f && all ? "\n벌써 공개됐지만 지금 넣어도 꿈에 섞여요." : "") + (me && r.free.indexOf(me.id) >= 0 ? "\n깍두기는 넣어도 되고 안 넣어도 돼요." : "") }),
+      h("div", { class: "pd-dots", role: "img", "aria-label": "오늘 재료 " + now0.who.length + "개" }, Array.from({ length: DREAM }, function (_, i) { return h("i", { class: i < n ? "on" : "" }); }), h("span", { text: n > DREAM ? "오늘 재료 " + n + "명" : "오늘 재료 " + n + "/" + DREAM })),
       f || (r.state === "away" ? h("p", { text: "가출 중이라 꿈을 꿀 수 없어요. 먼저 불러와 주세요." }) : done && !all ? h("p", { class: "pd-wait", text: "내 재료는 넣었어요. 내일 어떤 꿈이 나올지 기대하세요!" }) : null),
       last ? dreamCard(r, last, true) : null, best && best.lol.length > (last ? 0 : -1) ? h("div", { class: "pd-best" }, h("h4", { text: "역대급 꿈" }), dreamCard(r, best)) : null,
       old.length ? h("details", null, h("summary", { text: "지난 꿈 일기 보기" }), old.map(function (d) { return dreamCard(r, d); })) : null);
