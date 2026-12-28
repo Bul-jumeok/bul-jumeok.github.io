@@ -442,3 +442,4 @@ html.pp-lock { overflow: hidden; }
 @media (max-width: 359px) { .pet-power { gap: 4px; } .pet-power b { font-size: 13px; letter-spacing: -.03em; } .pet-power span { font-size: 12px; } }
 @media (max-height: 640px) { .pp-body { padding-top: 12px; gap: 8px; } .pp-bar { height: 46px; } .pp-hit { min-height: 64px; font-size: 24px; } }
 .pp-lock .toast { top: calc(env(safe-area-inset-top, 0px) + 6px); bottom: auto; width: max-content; max-width: 200px; padding: 6px 12px; font-size: 13px; pointer-events: none; }
+.pet-room.p-joy3 { background: repeating-conic-gradient(from 0deg at 50% 62%, #9fadd0 0 12deg, #fefad8 12deg 24deg); } .pet-room.p-joy3::after { background: #ffb6a8; }

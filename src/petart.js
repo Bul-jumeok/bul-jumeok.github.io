@@ -72,13 +72,16 @@ function draw(stage, mood, joy) {
   if (stage === 0) return egg(mood === "crack");
   const baby = stage === 1, sad = mood === "sulk", low = mood === "hungry" ? .2 : sad ? .55 : mood === "sleep" ? .38 : mood === "one" ? .4 : mood === "two" ? .66 : mood === "full" ? .9 : 1, cx = 32, out = [];
   const top = baby ? 46 : 30, bot = baby ? 72 : 60, fw = baby ? 6 : 9, hw = fw * 2;
-  const F = function (f) { return flame(cx + .5, top + 6, (hw + 2) * (.72 + .28 * low), (baby ? 24 : 28) * low + 4, f, mood === "feast" ? ["#2b3f8f", "#4a72d4", "#8fb8f5", "#fefad8"] : null); };
-  if (mood === "feast") { // 여섯 명 이상: 가장 뜨거운 푸른 불꽃
-    const A = function (f) { return flame(cx + .5, 76, baby ? 22 : 30, baby ? 50 : 72, f, ["#4a72d4", "#9fc3fa", "#fefad8"]); }; out.push(A(0).svg("pet-f1") + A(1).svg("pet-f2")); }
-  if (mood === "fire") { // 세 명 이상: 온몸에서 불기운
-    const A = function (f) { return flame(cx + .5, 76, baby ? 22 : 30, baby ? 50 : 72, f, ["#ffae2b", "#ffd766", "#fff6cf"]); }; out.push(A(0).svg("pet-f1") + A(1).svg("pet-f2")); }
-  out.push(F(0).svg("pet-f1") + F(1).svg("pet-f2"));
-  if (mood === "one") { // 불이 약해서 연기만 폴폴
+  /* 불꽃 크기: 밥이 바탕을 정하고, 놀아준 사람이 늘수록 머리 불꽃이 커지고 뒤쪽 불이 붙는다 (1명 없음, 3명 낮은 불, 6명 큰 불) */
+  const blue = mood === "feast", h0 = (baby ? 24 : 28) * low + 4, big = joy > 2 ? Math.max(h0 + 11, 43) : joy > 1 ? Math.max(h0 + 5, 31) : joy ? Math.max(h0, 17) : h0, ht = baby ? big * .82 : big;
+  const wide = (hw + 2) * (.72 + .28 * Math.max(low, [0, .5, .85, 1.1][joy || 0])), k = baby ? .7 : 1;
+  const tall = function (cls, draw) { return '<g class="' + cls + '">' + draw(0).svg() + '<g transform="translate(0 -80)">' + draw(80).svg() + "</g></g>"; }; // 격자 위로 넘치는 부분은 한 칸 위 격자에 이어 그린다
+  const both = function (draw) { [0, 1].forEach(function (f) { out.push(tall("pet-f" + (f + 1), function (d) { return draw(f, d); })); }); };
+  const aura = blue ? [["#2b3f8f", "#4a72d4", "#9fc3fa", "#fefad8"], 92] : joy > 2 ? [["#d3231a", "#f1581c", "#ffae2b", "#fff6cf"], 92] : mood === "fire" ? joy > 1 ? [["#f1581c", "#ffae2b", "#fff6cf"], 78] : [["#ffae2b", "#ffd766", "#fff6cf"], 72] : joy > 1 ? [["#ffae2b", "#ffd766", "#fff6cf"], 46] : null;
+  if (aura) both(function (f, d) { return flame(cx + .5, 76 + d, baby ? 22 : 30, aura[1] * k, f, aura[0]); });
+  both(function (f, d) { return flame(cx + .5, top + 6 + d, wide, ht, f, blue ? ["#2b3f8f", "#4a72d4", "#8fb8f5", "#fefad8"] : null); });
+  if (joy > 2) { const S = layer(), c = blue ? ["#4a72d4", "#fefad8"] : ["#f1581c", "#ffd766"]; [[6, 14], [55, 10], [1, 26], [61, 40], [2, 50]].forEach(function (p) { const y = baby ? p[1] + 22 : p[1]; S.map(p[0], y, [".a.", "aba", ".a."], { a: c[0], b: c[1] }); }); out.push(S.svg("pet-zz")); }
+  if (mood === "one" && !joy) { // 불이 약해서 연기만 폴폴
     const G = ["#8d8a99", "#b4b1bf", "#6c6a78"], K = layer(); K.ell(cx - 5, top - 13, 3, 3, G[0]).ell(cx - 2, top - 15, 3, 3, G[0]).ell(cx + 5, top - 21, 2.5, 2.5, G[0]).ell(cx + 7, top - 23, 2.5, 2.5, G[0]).shade(G, 1); out.push(K.svg("pet-zz")); }
   const feet = layer(); if (baby) feet.rr(23, 72, 8, 5, 2, SKIN[0]).rr(34, 72, 8, 5, 2, SKIN[0]).shade(SKIN, 2).out();
   else { const shoe = stage >= 4 ? BLK : stage === 3 ? VAN : RED, pant = stage === 5 ? VAN : stage === 2 ? PERI : BLK; feet.rect(24, 69, 7, 6, pant[0]).rect(34, 69, 7, 6, pant[0]).shade(pant, 2).out(); feet.add(layer().rr(21, 74, 11, 5, 2, shoe[0]).rr(33, 74, 11, 5, 2, shoe[0]).shade(shoe, 2).out()); }
