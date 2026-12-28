@@ -16,6 +16,7 @@ import { initPet } from "./pet.js";
 import { AQ_BANK } from "./assoc_bank.js";
 import { SK_MORE, SK_HARD } from "./sketch_words.js";
 import { CAROLS, songBars, chordNotes } from "./carols.js";
+import { TUNES, tuneBar } from "./tunes.js";
 import { OX_Q, CHOSUNG_Q, TRIVIA_Q, PROVERB_Q, MOVIE_Q, MELODY_Q } from "./quiz_bank.js";
 
 /* ---------- Firebase ---------- */
@@ -352,22 +353,14 @@ try { BGM.on = localStorage.getItem("bf-bgm") !== "off"; } catch (e) {}
 const BGM_VOL = 0.77;   /* 슬라이더 100일 때 */
 function bgmLevel(M) { return Math.max(0.0001, BGM_VOL * (VOL.bgm / 100) * (M ? M.vol : 1)); }
 if (EMU) window.__bgm = BGM;
-/* 8-bit game music: drums, a bouncing bass and a lead melody. bpm per mood, 4 chords (MIDI roots + chord tones) */
-const MOODS = {
-  lounge: { bpm: 124, swing: 0.12, vol: 1, cut: 5200, lead: "square", chords: [[45, 57, 60, 64], [41, 57, 60, 65], [48, 60, 64, 67], [43, 59, 62, 67]], mel: [0, 2, 1, 3, 2, 1, 0, 1] },
-  calm:   { bpm: 132, swing: 0, vol: 0.95, cut: 5600, lead: "square", chords: [[41, 57, 60, 65], [43, 59, 62, 67], [40, 55, 59, 64], [45, 57, 60, 64]], mel: [0, 1, 2, 3, 2, 3, 1, 2] },
-  play:   { bpm: 146, swing: 0, vol: 0.95, cut: 6500, lead: "square", chords: [[48, 60, 64, 67], [43, 59, 62, 67], [45, 57, 60, 64], [41, 57, 60, 65]], mel: [0, 2, 3, 2, 1, 2, 3, 1] },
-  mafia:  { bpm: 112, swing: 0, vol: 0.9, cut: 4200, lead: "triangle", chords: [[45, 57, 60, 64], [45, 57, 60, 64], [41, 57, 60, 65], [40, 56, 59, 64]], mel: [0, 0, 2, 1, 3, 2, 1, 0] },
-  night:  { bpm: 96, swing: 0, vol: 0.85, cut: 2600, lead: "triangle", chords: [[38, 50, 53, 57], [38, 50, 53, 57], [46, 50, 53, 58], [45, 49, 52, 57]], mel: [0, 2, 1, 0, 3, 2, 1, 2], dark: true }
-};
 function midiHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
-const CAROL_SEASON = [10, 11, 0, 1].indexOf(new Date().getMonth()) >= 0;   /* 11월~2월 */
+function carolSeason() { const d = new Date(); return d.getMonth() === 11 && d.getDate() <= 25; }   /* 캐럴은 12월 1일~25일만 */
 const CAROL_FOR = { lounge: "wish", calm: "jingle", play: "deck", mafia: "bells", night: "silent" };
 function bgmMoodFor() {
-  if (WRAP.ui) return WRAP.mood;
-  if (currentRoute() === "game-manito") return "carol:jingle";
+  if (WRAP.ui) return WRAP.mood && TUNES[WRAP.mood] ? "tune:" + WRAP.mood : WRAP.mood;
+  if (currentRoute() === "game-manito") return carolSeason() ? "carol:jingle" : "tune:calm";
   const m = bgmRoomMood();
-  return m && CAROL_SEASON && CAROL_FOR[m] ? "carol:" + CAROL_FOR[m] : m;
+  return !m ? m : carolSeason() ? "carol:" + CAROL_FOR[m] : "tune:" + m;
 }
 function bgmRoomMood() {
   if (currentRoute().indexOf("room-") !== 0) return null;
@@ -394,8 +387,8 @@ function bgmSet(mood) {
   if (mood) { BGM.timer = setInterval(bgmTick, 250); bgmTick(); }
 }
 function bgmTick() {
-  const carol = BGM.mood && BGM.mood.indexOf("carol:") === 0 ? CAROLS[BGM.mood.slice(6)] : null;
-  const M = carol ? { vol: carol.soft ? 0.8 : 0.95, cut: carol.soft ? 3200 : 6000, bpm: carol.bpm } : MOODS[BGM.mood]; if (!M) return;
+  const carol = BGM.mood && BGM.mood.indexOf("carol:") === 0 ? CAROLS[BGM.mood.slice(6)] : null, tune = BGM.mood && BGM.mood.indexOf("tune:") === 0 ? TUNES[BGM.mood.slice(5)] : null;
+  const M = carol ? { vol: carol.soft ? 0.8 : 0.95, cut: carol.soft ? 3200 : 6000, bpm: carol.bpm } : tune; if (!M) return;
   const c = ac(); if (!c || c.state !== "running") return;
   if (!BGM.master) {
     const g = c.createGain(), f = c.createBiquadFilter();
@@ -407,7 +400,7 @@ function bgmTick() {
   if (BGM.next < c.currentTime) BGM.next = c.currentTime + 0.05;
   while (BGM.next < c.currentTime + 1.5) {
     if (carol) { carolBar(c, carol, BGM.next); BGM.next += carol.beats * 60 / carol.bpm; }
-    else { bgmBar(c, M, BGM.next); BGM.next += 240 / M.bpm; }
+    else { playTune(c, tune, BGM.next); BGM.next += 240 / tune.bpm; }
     BGM.bar++;
   }
 }
@@ -458,31 +451,10 @@ function carolBar(c, song, t) {
     if (song.bells) { bgmNoise(c, out, tt, 0.09, 6500, i % 2 ? 0.05 : 0.09, "highpass"); bgmVoice(c, out, 2637, tt, 0.06, { type: "sine", gain: 0.012 }); }
   }
 }
-/* one bar = 16 sixteenth notes */
-function bgmBar(c, M, t) {
-  const out = BGM.master, bar = BGM.bar, chord = M.chords[bar % M.chords.length];
-  const st = 60 / M.bpm / 4;
-  function at(i) { return t + i * st + (i % 2 ? M.swing * st : 0); }
-  for (let i = 0; i < 16; i++) {
-    const tt = at(i);
-    /* drums */
-    if (i === 0 || i === 8 || (!M.dark && i === 10 && bar % 2)) bgmVoice(c, out, 150, tt, 0.16, { type: "sine", gain: 0.5, slide: 42 });
-    if (!M.dark && (i === 4 || i === 12)) { bgmNoise(c, out, tt, 0.12, 1800, 0.18); bgmVoice(c, out, 210, tt, 0.07, { type: "triangle", gain: 0.12, slide: 120 }); }
-    if (M.dark && i === 12) bgmNoise(c, out, tt, 0.25, 900, 0.08, "bandpass");
-    if (i % 2 === 0) bgmNoise(c, out, tt, 0.035, 7500, i % 4 === 2 ? 0.07 : 0.035);
-    /* bass: root, octave bounce */
-    if ([0, 3, 6, 8, 11, 14].indexOf(i) >= 0) bgmVoice(c, out, midiHz(chord[0] - 12 + (i === 6 || i === 14 ? 12 : 0)), tt, st * 1.6, { type: "triangle", gain: 0.22 });
-    /* arpeggio sparkle */
-    if (!M.dark || i % 4 === 0) bgmVoice(c, out, midiHz(chord[1 + (i % 3)] + 12), tt, st * 0.9, { type: "square", gain: 0.018 });
-  }
-  /* lead melody: 8th notes from the chord, varied every other bar, resting on some steps */
-  const vary = (bar >> 1) % 2;
-  for (let k = 0; k < 8; k++) {
-    if ((k === 7 && bar % 4 === 3) || (vary && k === 3)) continue;
-    const idx = (M.mel[(k + vary * 3) % 8] + (bar % 4 === 2 && k > 4 ? 1 : 0)) % 4;
-    const n = chord[idx] + (idx === 0 ? 12 : 0) + 12;
-    bgmVoice(c, out, midiHz(n), at(k * 2), st * 1.7, { type: M.lead, gain: M.lead === "square" ? 0.045 : 0.09 });
-  }
+const TUNE_BARS = {};
+function playTune(c, song, t) {
+  const bars = TUNE_BARS[song.name] || (TUNE_BARS[song.name] = songBars(song)), out = BGM.master, beat = 60 / song.bpm, no = BGM.bar % bars.length;
+  tuneBar(song, bars[no], no, midiHz, function (hz, b, len, o) { bgmVoice(c, out, hz, t + b * beat, len * beat, o); }, function (b, dur, f, gain) { bgmNoise(c, out, t + b * beat, dur, f, gain); });
 }
 function breathStart(L) {
   if (EMU) (window.__sfxLog = window.__sfxLog || []).push("inhale");
