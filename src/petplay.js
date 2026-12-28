@@ -19,10 +19,13 @@ export function tidy(slot, v) {
   if (S.pre && t.indexOf(S.pre) === 0) t = t.slice(S.pre.length).trim(); if (!t) return null; if (S.end && !S.end.test(t)) return null;
   if (slot === 1 && !/서$/.test(t)) t += /에$/.test(t) ? "서" : "에서"; if (slot === 2 && !/(이|가|은|는|도|께서)$/.test(t)) t += tail(t) ? "이" : "가"; if (slot === 3 && !/(랑|와|과|하고)$/.test(t)) t += tail(t) ? "이랑" : "랑"; return t;
 }
-export function slotOf(day, id, crew) { const l = crew.slice().sort(); return (l.indexOf(id) + day) % SLOTS.length; }
+/* '누구랑'은 빠져도 말이 되는 칸이라 늘 깍두기 몫. 나머지 여섯 칸은 여섯 명이 날마다 돌아가며 맡는다 */
+export const EXTRA = 3;
+export function slotOf(day, id, crew, free) { const f = (free || []).filter(function (m) { return crew.indexOf(m) >= 0; })[0]; if (!f) return (crew.slice().sort().indexOf(id) + day) % SLOTS.length; if (id === f) return EXTRA;
+  const l = crew.filter(function (m) { return m !== f; }).sort(), k = (l.indexOf(id) + day + 2) % (SLOTS.length - 1); return k < EXTRA ? k : k + 1; }
 export function dreamOf(docs, day, crew) {
   const got = {}, who = {}; docs.forEach(function (x) { const e = x.dr && x.dr[day]; if (!e || crew.indexOf(x.m) < 0 || !SLOTS[e.s] || typeof e.x !== "string" || !e.x) return; who[x.m] = 1; if (!got[e.s] || x.m < got[e.s].by) got[e.s] = { x: e.x.slice(0, 40), by: x.m }; });
-  const parts = SLOTS.map(function (s, i) { return { pre: s.pre || "", x: got[i] ? got[i].x : POOL[i][rnd(day, i) % 8], by: got[i] ? got[i].by : null }; });
+  const parts = SLOTS.map(function (s, i) { return { k: s.k, pre: s.pre || "", x: got[i] ? got[i].x : POOL[i][rnd(day, i) % 8], by: got[i] ? got[i].by : null }; }).filter(function (p, i) { return p.by || i !== EXTRA; }); // 깍두기가 안 넣은 날은 그 칸 없이 이어진다
   return { day: day, parts: parts, who: Object.keys(who), lol: docs.filter(function (x) { return x.lol && x.lol[day] && crew.indexOf(x.m) >= 0; }).map(function (x) { return x.m; }).filter(function (m, i, a) { return a.indexOf(m) === i; }) };
 }
 export const dreamText = function (d) { return d.parts.map(function (p) { return p.pre + p.x; }).join(" ") + "."; };
