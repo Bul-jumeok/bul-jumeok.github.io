@@ -44,6 +44,12 @@ export function petSfx(T, H) {
     petTrick: function () { [0, 0.16].forEach(function (a) { H(0.04, { filter: "highpass", f: 4500, gain: 0.22, at: a, attack: 0.002 }); H(0.05, { filter: "highpass", f: 3200, gain: 0.2, at: a + 0.06, attack: 0.002 }); }); [0.38, 0.5, 0.62].forEach(function (a) { yip(820, 1100, 0.08, a); }); },
     /* 꿈 */
     petDream: function () { run([523, 659, 784, 988, 1175], 0.13, 0.5, "sine", 0.1); H(0.9, { f: 2200, fTo: 4200, q: 2, gain: 0.05, attack: 0.3 }); },
+    /* 해몽: 길몽 동전 / 개꿈 멍멍 / 악몽 덜덜 / 예지몽 신비한 울림 */
+    petOmen: function (k) { const a = 0;
+      if (k === "luck") { run([1976, 2637], 0.08, 0.22, "triangle", 0.1, a); run([2349, 3136, 3951], 0.07, 0.16, "sine", 0.05, a + 0.22); }
+      else if (k === "dog") [0, 0.2].forEach(function (b) { T(430, 0.12, { to: 210, type: "sawtooth", gain: 0.11, at: a + b }); T(620, 0.1, { to: 260, type: "triangle", gain: 0.14, at: a + b }); H(0.08, { f: 900, gain: 0.25, at: a + b, attack: 0.004 }); });
+      else if (k === "scare") { [0, 0.09, 0.18, 0.27, 0.36, 0.45].forEach(function (b, i) { yip(i % 2 ? 560 : 610, i % 2 ? 520 : 570, 0.07, a + b, 0.13); H(0.03, { filter: "highpass", f: 3000, gain: 0.12, at: a + b, attack: 0.002 }); }); }
+      else { run([440, 554, 698, 880], 0.16, 0.5, "sine", 0.11, a); T(1760, 0.9, { to: 1865, gain: 0.03, at: a + 0.3 }); } },
     petLol: function () { [0, 0.1, 0.2].forEach(function (a, i) { yip(700 - i * 60, 560 - i * 50, 0.07, a, 0.13); }); },
     petVote: function () { T(740, 0.08, { type: "triangle", gain: 0.12 }); T(1110, 0.16, { type: "triangle", gain: 0.12, at: 0.08 }); },
     petBye: function () { T(784, 0.12, { type: "triangle", gain: 0.13 }); T(523, 0.2, { type: "triangle", gain: 0.13, at: 0.1 }); }

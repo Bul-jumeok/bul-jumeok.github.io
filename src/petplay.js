@@ -44,7 +44,7 @@ export function initPlay(C) {
   function shell(title, r) {
     if (G.node) close();
     const pet = h("div", { class: "pp-pet" }), say = h("p", { class: "pet-say", "aria-live": "polite" }), body = h("div", { class: "pp-body" });
-    const mood = function (m) { pet.className = "pp-pet pet-touch " + m; pet.replaceChildren(C.art(r.stage, m)); }; mood("full");
+    const mood = function (m) { pet.className = "pp-pet pet-touch " + m; pet.replaceChildren(C.art(r.stage, m, "", "", 0, r.om === "scare" ? "" : r.om)); }; mood("full");
     const hop = function () { pet.classList.remove("pat"); void pet.offsetWidth; pet.classList.add("pat"); };
     G.node = h("div", { class: "pp", role: "dialog", "aria-modal": "true", "aria-label": title, tabindex: "-1" }, h("div", { class: "pp-top" }, h("b", { text: title }), h("button", { type: "button", class: "pp-x", "aria-label": "그만 놀기", text: "✕", onclick: bye })), h("div", { class: "pp-room" }, say, h("div", { class: "pet-rug" }), pet), body, h("button", { type: "button", class: "pp-quit", text: "그만 놀기", onclick: bye }));
     return { pet: pet, say: say, body: body, mood: mood, hop: hop };

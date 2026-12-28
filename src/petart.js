@@ -41,14 +41,15 @@ function face(cx, y, d, mood, baby, brow, joy) { // y 눈 윗줄, d 눈 사이 �
   const L = layer(), S = layer(), sad = mood === "sulk", zz = mood === "sleep", lx = cx - d - 2, rx = cx + d - 2, m = y + 8;
   const shut = function (Q, x) { Q.map(x, y + 3, ["K...K", ".KKK."], EYE); };
   [lx, rx].forEach(function (x, i) {
-    if (zz) shut(L, x); else if (joy > 2) { L.map(x - 1, y, ["...K...", "..KyK..", "KKKyKKK", "KyywyyK", ".KyyyK.", "KyyKyyK", "KKK.KKK"], { K: LINE, y: "#ffc93c", w: "#ffffff" }); } else if (joy) { L.map(x, y + 2, ["..K..", ".KKK.", "KK.KK", "K...K"], EYE); } else if (sad) { L.map(x, y + 2, ["KKKKK", ".KbK.", ".KKK."], EYE); } else if (mood === "one") { L.map(x, y + 2, ["KKKKK", "KwbbK", "KbobK", ".KKK."], EYE); } else { S.rect(x, y, 5, 7, SKIN[0]); shut(S, x); L.map(x, y, [".KKK.", "KwwKK", "KwwKK", "KKKbK", "KKboK", "KbowK", ".KKK."], EYE); if (mood === "fire") L.rect(x + 1, y + 1, 3, 5, "#d3231a").rect(x + 1, y + 3, 3, 3, "#ffae2b").rect(x + 2, y + 4, 1, 2, "#fff6cf").rect(x + 1, y + 1, 1, 1, "#ffffff"); }
-    if (brow) { const u = sad || mood === "one" ? 1 : 0, a = i ? x - 1 : x, b = i ? x + 4 : x + 5; if (i) L.line(a, y - 2 + u, b, y - 4 + u, LINE); else L.line(a, y - 4 + u, b - 1, y - 2 + u, LINE); }
+    if (zz) shut(L, x); else if (joy > 2) { L.map(x - 1, y, ["...K...", "..KyK..", "KKKyKKK", "KyywyyK", ".KyyyK.", "KyyKyyK", "KKK.KKK"], { K: LINE, y: "#ffc93c", w: "#ffffff" }); } else if (joy) { L.map(x, y + 2, ["..K..", ".KKK.", "KK.KK", "K...K"], EYE); } else if (sad) { L.map(x, y + 2, ["KKKKK", ".KbK.", ".KKK."], EYE); } else if (mood === "scare") { L.map(x - 1, y, [".KKKKK.", "KwwwwwK", "KwwwwwK", "KwwKwwK", "KwwwwwK", "KwwwwwK", ".KKKKK."], EYE); } else if (mood === "one") { L.map(x, y + 2, ["KKKKK", "KwbbK", "KbobK", ".KKK."], EYE); } else { S.rect(x, y, 5, 7, SKIN[0]); shut(S, x); L.map(x, y, [".KKK.", "KwwKK", "KwwKK", "KKKbK", "KKboK", "KbowK", ".KKK."], EYE); if (mood === "fire") L.rect(x + 1, y + 1, 3, 5, "#d3231a").rect(x + 1, y + 3, 3, 3, "#ffae2b").rect(x + 2, y + 4, 1, 2, "#fff6cf").rect(x + 1, y + 1, 1, 1, "#ffffff"); }
+    if (brow) { const u = sad || mood === "one" || mood === "scare" ? 1 : 0, a = i ? x - 1 : x, b = i ? x + 4 : x + 5; if (i) L.line(a, y - 2 + u, b, y - 4 + u, LINE); else L.line(a, y - 4 + u, b - 1, y - 2 + u, LINE); }
     L.rect(i ? x + 4 : x - 3, y + 7, 4, 2, "#ff9d86");
   });
   if (mood === "eat") L.rr(cx - 3, m - 1, 6, 5, 2, LINE).rect(cx - 1, m + 1, 3, 2, "#e0483e");
   else if (joy > 2 && !baby) L.rr(cx - 6, m - 1, 12, 8, 3, LINE).rect(cx - 5, m, 10, 2, "#fff").rect(cx - 3, m + 3, 6, 3, "#e0483e");
   else if (joy > 1 && !baby) L.rr(cx - 4, m - 1, 8, 6, 2, LINE).rect(cx - 3, m, 6, 1, "#fff").rect(cx - 2, m + 2, 4, 2, "#e0483e");
   else if (joy && !baby) L.map(cx - 4, m, ["K......K", "KK....KK", ".KKKKKK."], EYE);
+  else if (mood === "scare") L.map(cx - 5, m + 1, [".KK..KK..KK", "K..KK..KK.."], EYE).map(rx + 7, y - 2, [".c.", "ccc", "ccc", ".c."], { c: "#86b7ea" });
   else if (mood === "hungry") L.map(cx - 4, m, [".KK..KK.", "K..KK..K"], EYE).map(cx + 2, m + 2, ["c.", "cc", "cc"], { c: "#86b7ea" });
   else if (mood === "one") L.map(cx - 4, m + 1, [".KK..KK.", "K..KK..K"], EYE);
   else if (mood === "two" && !baby) L.map(cx - 3, m + 1, ["K....K", ".KKKK."], EYE).map(rx + 7, y - 3, [".c.", "ccc", "ccc", ".c."], { c: "#86b7ea" });
@@ -57,7 +58,7 @@ function face(cx, y, d, mood, baby, brow, joy) { // y 눈 윗줄, d 눈 사이 �
   else if (zz) L.rect(cx - 1, m, 2, 3, LINE);
   else if (baby) L.rr(cx - 4, m - 1, 8, 5, 2, "#9fadd0").rect(cx - 1, m, 2, 3, "#fefad8");
   else L.map(cx - 4, m - 1, ["KKKKKKKK", "KwwwwwwK", ".KrrrrK.", "..KKKK.."], { K: LINE, w: "#fff", r: "#e0483e" });
-  return zz || sad || mood === "one" || joy ? L.svg() : L.svg("pet-open") + S.svg("pet-shut");
+  return zz || sad || mood === "one" || mood === "scare" || joy ? L.svg() : L.svg("pet-open") + S.svg("pet-shut");
 }
 function fist(cx, top, fw, bot, tx) { // 손가락 넷 + 손바닥 + 엄지
   const L = layer(), x0 = cx - fw * 2, w = fw * 4 + 1, up = [2, 0, 0, 2]; L.rr(x0, top + 5, w, bot - top - 5, Math.round(fw * .7), SKIN[0]);
@@ -67,20 +68,22 @@ function fist(cx, top, fw, bot, tx) { // 손가락 넷 + 손바닥 + 엄지
 }
 const cache = {};
 /* joy: 놀아준 기분 0~3. 불꽃은 밥, 얼굴은 기분을 나타낸다. 삐짐·잠·먹는 중에는 얼굴이 안 바뀐다 */
-export function petSvg(stage, mood, joy) { const j = stage && ["hungry", "one", "two", "full", "fire", "feast"].indexOf(mood) >= 0 ? joy || 0 : 0, k = stage + mood + j; return cache[k] || (cache[k] = draw(stage, mood, j)); }
-function draw(stage, mood, joy) {
+/* omen: 어젯밤 꿈의 해몽(luck 길몽, dog 개꿈, scare 악몽, seer 예지몽) */
+export function petSvg(stage, mood, joy, omen) { if (!stage) omen = ""; const j = stage && ["hungry", "one", "two", "full", "fire", "feast"].indexOf(mood) >= 0 ? joy || 0 : 0, k = stage + mood + j + (omen || ""); return cache[k] || (cache[k] = draw(stage, mood, j, omen)); }
+function draw(stage, mood, joy, omen) {
   if (stage === 0) return egg(mood === "crack");
   const baby = stage === 1, sad = mood === "sulk", low = mood === "hungry" ? .2 : sad ? .55 : mood === "sleep" ? .38 : mood === "one" ? .4 : mood === "two" ? .66 : mood === "full" ? .9 : 1, cx = 32, out = [];
   const top = baby ? 46 : 30, bot = baby ? 72 : 60, fw = baby ? 6 : 9, hw = fw * 2;
   /* 불꽃 크기: 밥이 바탕을 정하고, 놀아준 사람이 늘수록 머리 불꽃이 커지고 뒤쪽 불이 붙는다 (1명 없음, 3명 낮은 불, 6명 큰 불) */
-  const blue = mood === "feast", h0 = (baby ? 24 : 28) * low + 4, big = joy > 2 ? Math.max(h0 + 11, 43) : joy > 1 ? Math.max(h0 + 5, 31) : joy ? Math.max(h0, 17) : h0, ht = baby ? big * .82 : big;
-  const wide = (hw + 2) * (.72 + .28 * Math.max(low, [0, .5, .85, 1.1][joy || 0])), k = baby ? .7 : 1;
+  const blue = mood === "feast", h0 = Math.max((baby ? 24 : 28) * low + 4, omen === "luck" ? 19 : 0), big = joy > 2 ? Math.max(h0 + 11, 43) : joy > 1 ? Math.max(h0 + 5, 31) : joy ? Math.max(h0, 17) : h0, ht = baby ? big * .82 : big;
+  const wide = (hw + 2) * (.72 + .28 * Math.max(low, [omen === "luck" ? .5 : 0, .5, .85, 1.1][joy || 0])), k = baby ? .7 : 1;
   const tall = function (cls, draw) { return '<g class="' + cls + '">' + draw(0).svg() + '<g transform="translate(0 -80)">' + draw(80).svg() + "</g></g>"; }; // 격자 위로 넘치는 부분은 한 칸 위 격자에 이어 그린다
   const both = function (draw) { [0, 1].forEach(function (f) { out.push(tall("pet-f" + (f + 1), function (d) { return draw(f, d); })); }); };
-  const aura = blue ? [["#2b3f8f", "#4a72d4", "#9fc3fa", "#fefad8"], 92] : joy > 2 ? [["#d3231a", "#f1581c", "#ffae2b", "#fff6cf"], 92] : mood === "fire" ? joy > 1 ? [["#f1581c", "#ffae2b", "#fff6cf"], 78] : [["#ffae2b", "#ffd766", "#fff6cf"], 72] : joy > 1 ? [["#ffae2b", "#ffd766", "#fff6cf"], 46] : null;
+  const gold = omen === "luck", scare = omen === "scare", aura = gold && (blue || joy > 1 || mood === "fire") ? [["#f0a81a", "#ffd04a", "#ffe99a", "#fffbe0"], blue || joy > 2 ? 92 : mood === "fire" ? joy > 1 ? 78 : 72 : 46] : blue ? [["#2b3f8f", "#4a72d4", "#9fc3fa", "#fefad8"], 92] : joy > 2 ? [["#d3231a", "#f1581c", "#ffae2b", "#fff6cf"], 92] : mood === "fire" ? joy > 1 ? [["#f1581c", "#ffae2b", "#fff6cf"], 78] : [["#ffae2b", "#ffd766", "#fff6cf"], 72] : joy > 1 ? [["#ffae2b", "#ffd766", "#fff6cf"], 46] : null;
   if (aura) both(function (f, d) { return flame(cx + .5, 76 + d, baby ? 22 : 30, aura[1] * k, f, aura[0]); });
-  both(function (f, d) { return flame(cx + .5, top + 6 + d, wide, ht, f, blue ? ["#2b3f8f", "#4a72d4", "#8fb8f5", "#fefad8"] : null); });
+  both(function (f, d) { const L = flame(cx + .5, top + 6 + d, wide, ht, f, blue ? ["#2b3f8f", "#4a72d4", "#8fb8f5", "#fefad8"] : gold ? ["#f0a010", "#ffc832", "#ffe584", "#fffbe0"] : null); return gold && !blue ? L.out() : L; });
   if (joy > 2) { const S = layer(), c = blue ? ["#4a72d4", "#fefad8"] : ["#f1581c", "#ffd766"]; [[6, 14], [55, 10], [1, 26], [61, 40], [2, 50]].forEach(function (p) { const y = baby ? p[1] + 22 : p[1]; S.map(p[0], y, [".a.", "aba", ".a."], { a: c[0], b: c[1] }); }); out.push(S.svg("pet-zz")); }
+  if (gold) out.push(layer().map(8, baby ? 34 : 20, ["..a..", "..a..", "aabaa", "..a..", "..a.."], { a: GOLD[0], b: "#fff" }).map(52, baby ? 28 : 14, [".a.", "aba", ".a."], { a: GOLD[0], b: "#fff" }).map(3, baby ? 54 : 46, [".a.", "aba", ".a."], { a: GOLD[0], b: "#fff" }).svg("pet-zz"));
   if (mood === "one" && !joy) { // 불이 약해서 연기만 폴폴
     const G = ["#8d8a99", "#b4b1bf", "#6c6a78"], K = layer(); K.ell(cx - 5, top - 13, 3, 3, G[0]).ell(cx - 2, top - 15, 3, 3, G[0]).ell(cx + 5, top - 21, 2.5, 2.5, G[0]).ell(cx + 7, top - 23, 2.5, 2.5, G[0]).shade(G, 1); out.push(K.svg("pet-zz")); }
   const feet = layer(); if (baby) feet.rr(23, 72, 8, 5, 2, SKIN[0]).rr(34, 72, 8, 5, 2, SKIN[0]).shade(SKIN, 2).out();
@@ -96,7 +99,7 @@ function draw(stage, mood, joy) {
     out.push(b.svg());
   }
   const hand = fist(cx, top, fw, bot, baby ? 14 : 18); out.push(hand[0].svg());
-  out.push(face(cx + (baby ? 0 : 1), baby ? 55 : 41, baby ? 6 : 8, mood, baby, !baby && !joy, joy)); out.push(hand[1].svg());
+  out.push(face(cx + (baby ? 0 : 1), baby ? 55 : 41, baby ? 6 : 8, scare && !joy && ["hungry", "one", "two", "full", "fire"].indexOf(mood) >= 0 ? "scare" : mood, baby, !baby && !joy && !scare, joy)); out.push(hand[1].svg());
   if (!baby) { // 손가락 반창고: 조직원의 훈장
     out.push(layer().rect(cx + 11, top + 5, 6, 4, "#fefad8").rect(cx + 13, top + 6, 2, 2, "#e08a5a").svg()); }
   if (stage === 3) { const H = layer(); H.poly([[13, 34], [32, 36], [52, 34], [52, 38], [32, 40], [13, 38]], RED[0]).poly([[51, 34], [59, 30], [57, 35], [61, 40], [51, 38]], RED[0]).shade(RED, 2).out(); H.rect(30, 36, 5, 4, "#fefad8"); out.push(H.svg()); }
@@ -104,9 +107,24 @@ function draw(stage, mood, joy) {
   if (stage === 5) { const H = layer(); H.poly([[19, 32], [17, 18], [25, 25], [32.5, 14], [40, 25], [48, 18], [46, 32]], GOLD[0]).shade(GOLD, 2).out(); H.rect(31, 26, 4, 4, "#d2382f").rect(23, 27, 3, 3, "#6f83b8").rect(40, 27, 3, 3, "#6f83b8"); out.push(H.svg()); }
   const arm = function (r) { const a = layer(), x = baby ? (r ? 46 : 18) : r ? 48 : 17, y = baby ? 66 : 63, up = (mood === "full" || mood === "fire" || joy > 1) && !baby; // 기분 좋으면 두 주먹 불끈
     const c = baby ? SKIN : cloth, hx = r ? x + (up ? 6 : 3) : x - (up ? 6 : 3), hy = up ? y - (joy > 2 ? 15 : 7) : y + 5; for (let i = 0; i <= 6; i++) a.ell(x + (hx - x) * i / 6, y + (hy - y) * i / 6, baby ? 2 : 3, baby ? 2 : 3, c[0]); a.shade(c, 2).out();
-    const f = layer(); f.rr(hx - (baby ? 3 : 4), hy - (baby ? 3 : 4), baby ? 6 : 8, baby ? 6 : 8, 2, SKIN[0]).shade(SKIN, 2).out(); if (!baby) f.line(hx - 2, hy - 4, hx - 2, hy - 2, LINE).line(hx + 1, hy - 4, hx + 1, hy - 2, LINE); return a.add(f); };
+    const f = layer(); f.rr(hx - (baby ? 3 : 4), hy - (baby ? 3 : 4), baby ? 6 : 8, baby ? 6 : 8, 2, SKIN[0]).shade(SKIN, 2).out(); if (!baby) f.line(hx - 2, hy - 4, hx - 2, hy - 2, LINE).line(hx + 1, hy - 4, hx + 1, hy - 2, LINE); a.add(f);
+    if (gold && r && !sad) { const w = baby ? 9 : 12, t = baby ? 8 : 10, px = Math.min(63 - w, Math.round(hx - w / 2 + 1)), py = Math.min(78 - t, hy + 3), b = layer(); b.rr(px, py, w, t, 3, RED[0]).rect(px + 2, py - 2, w - 4, 3, RED[0]).shade(RED, 2).out().rect(px + 1, py + 1, w - 2, 1, GOLD[0]).map(px + Math.floor(w / 2) - 2, py + (baby ? 3 : 4), [".g.g", "gggg", ".gg."], { g: GOLD[1] }); a.add(b); } // 복주머니
+    return a; };
   if (sad) { const s = layer(); s.line(45, 71, 60, 44, "#8a5a2b").line(46, 71, 61, 44, "#8a5a2b").out(); const g = layer(); g.ell(57, 47, 6, 6, RED[0]).poly([[54, 42], [52, 37], [57, 40], [62, 37], [60, 43]], RED[0]).shade(RED, 2).out(); [[54, 46], [58, 44], [57, 49], [61, 47]].forEach(function (p) { g.rect(p[0], p[1], 2, 2, "#fefad8"); }); out.push(s.svg() + g.svg()); }
-  out.push(arm(0).svg("pet-al") + arm(1).svg("pet-ar"));
+  if (omen === "dog") { // 강아지 귀, 코, 혀
+    const D = ["#8a5a2b", "#b07a42", "#5f3a17"], e = layer(), ew = baby ? 4 : 5, eh = baby ? 9 : 13; [-1, 1].forEach(function (s) { const x = cx + .5 + s * (hw + (baby ? 1 : 1)); e.ell(x + s, top + (baby ? 7 : 10), ew, eh, D[0]).ell(x - s * 3, top + 2, ew, baby ? 4 : 5, D[0]); }); e.shade(D, 2).out(); out.push(e.svg());
+    const fx = cx + (baby ? 0 : 1), fy = baby ? 55 : 41; out.push(layer().map(fx - 3, fy + 4, [".KKKK.", "KwKKKK", ".KKKK."], { K: LINE, w: "#8b8794" }).svg()); if (["two", "full", "fire", "feast"].indexOf(mood) >= 0 || joy > 0 && !sad) out.push(layer().rr(fx - 2, fy + (joy > 1 || mood === "fire" ? 13 : 11), 5, baby ? 5 : 6, 2, "#ff8d8d").rect(fx, fy + (joy > 1 || mood === "fire" ? 13 : 11), 1, 3, "#d9595f").out().svg()); }
+  if (scare) { // 이불을 뒤집어쓰고 얼굴만 빼꼼
+    const q = layer(), y0 = top - 4, w = hw + (baby ? 5 : 6), X = function (u) { return cx + .5 + u * w; }, e = baby ? 75 : 74; // 정수리는 둥글고 아래로 퍼지는 담요, 밑단은 물결
+    q.poly([[X(-.38), y0], [X(.38), y0], [X(.72), y0 + 4], [X(.9), y0 + 12], [X(1), y0 + 24], [X(1.16), e - 1], [X(.95), e + 2], [X(.7), e - 1], [X(.45), e + 2], [X(.2), e - 1], [X(-.05), e + 2], [X(-.3), e - 1], [X(-.55), e + 2], [X(-.8), e - 1], [X(-1.02), e + 2], [X(-1.16), e - 2], [X(-1), y0 + 24], [X(-.9), y0 + 12], [X(-.72), y0 + 4]], PERI[0]).shade(PERI, 3);
+    [[-.72, .82], [.74, .8], [-.3, .9], [.32, .9]].forEach(function (c) { const y = Math.round(y0 + (e - y0) * c[1]), x = Math.round(X(c[0])); q.line(x, y, Math.round(x + (c[0] > 0 ? 1 : -1)), e - 1, PERI[2]); });
+    for (let y = y0 + 3, i = 0; y < 72; y += 7, i++) for (let x = cx - w + 3 + (i % 2) * 4; x < cx + w - 1; x += 9) if (q.get(x, y) && q.get(x + 1, y + 1)) q.rect(x, y, 2, 2, "#fefad8");
+    const a = baby ? 12 : 17, t = baby ? 51 : 36, b = baby ? 71 : 57; q.rr(cx - a, t, a * 2 + 2, b - t, baby ? 7 : 11, null); q.out(); out.push(q.svg());
+    const f = layer(), s = baby ? 6 : 8; [cx - (baby ? 9 : 12), cx + (baby ? 3 : 5)].forEach(function (x) { f.rr(x, b - 3, s, s - 1, 2, SKIN[0]); }); f.shade(SKIN, 2).out(); out.push(f.svg()); }
+  else out.push(arm(0).svg("pet-al") + arm(1).svg("pet-ar"));
+  if (omen === "seer") { // 수정구슬
+    const V = ["#9fadd0", "#dfe6f7", "#6f83b8"], R = baby ? 6 : 8, by = baby ? 70 : 65, s = layer(); s.rr(cx - R + 1, by + R - 3, R * 2 - 1, baby ? 4 : 5, 2, GOLD[0]).shade(GOLD, 2).out(); const o = layer(); o.ell(cx + .5, by, R, R, V[0]).shade(V, 2).out(); o.rect(cx - R + 3, by - R + 3, 3, 2, "#fff").rect(cx - R + 2, by - R + 5, 2, 2, "#fff"); s.add(o); out.push(s.svg());
+    out.push(layer().map(cx - 1, by - 2, ["..a..", ".aaa.", "aabaa", ".aaa.", "..a.."], { a: "#fefad8", b: "#ab1817" }).map(cx + R + 4, by - R - 2, [".a.", "aba", ".a."], { a: "#fefad8", b: "#fff" }).map(cx - R - 7, by - R + 2, [".a.", "aba", ".a."], { a: "#fefad8", b: "#fff" }).svg("pet-zz")); }
   if (sad) out.push(layer().map(8, baby ? 44 : 30, ["..r.r..", "..r.r..", "rrr.rrr", ".......", "rrr.rrr", "..r.r..", "..r.r.."], { r: "#d2382f" }).svg());
   if (joy > 1) { const N = { K: LINE, r: "#ab1817" }; out.push(layer().map(3, baby ? 40 : 34, [".KKKK", ".K..K", ".K..K", "KK.KK", "KK.KK"], N).map(baby ? 52 : 57, baby ? 34 : 24, ["r.r", "rrr", ".r."], N).svg("pet-zz")); }
   const z = mood === "sleep" ? layer().map(50, baby ? 40 : 22, ["KKKK", "..K.", ".K..", "KKKK"], { K: LINE }).map(56, baby ? 30 : 12, ["KKKKKK", "KKKKKK", "...KK.", "..KK..", ".KK...", "KKKKKK", "KKKKKK"], { K: LINE }).svg("pet-zz") : "";
