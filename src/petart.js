@@ -67,12 +67,14 @@ function fist(cx, top, fw, bot, tx) { // 손가락 넷 + 손바닥 + 엄지
 }
 const cache = {};
 /* joy: 놀아준 기분 0~3. 불꽃은 밥, 얼굴은 기분을 나타낸다. 삐짐·잠·먹는 중에는 얼굴이 안 바뀐다 */
-export function petSvg(stage, mood, joy) { const j = stage && ["hungry", "one", "two", "full", "fire"].indexOf(mood) >= 0 ? joy || 0 : 0, k = stage + mood + j; return cache[k] || (cache[k] = draw(stage, mood, j)); }
+export function petSvg(stage, mood, joy) { const j = stage && ["hungry", "one", "two", "full", "fire", "feast"].indexOf(mood) >= 0 ? joy || 0 : 0, k = stage + mood + j; return cache[k] || (cache[k] = draw(stage, mood, j)); }
 function draw(stage, mood, joy) {
   if (stage === 0) return egg(mood === "crack");
   const baby = stage === 1, sad = mood === "sulk", low = mood === "hungry" ? .2 : sad ? .55 : mood === "sleep" ? .38 : mood === "one" ? .4 : mood === "two" ? .66 : mood === "full" ? .9 : 1, cx = 32, out = [];
   const top = baby ? 46 : 30, bot = baby ? 72 : 60, fw = baby ? 6 : 9, hw = fw * 2;
-  const F = function (f) { return flame(cx + .5, top + 6, (hw + 2) * (.72 + .28 * low), (baby ? 24 : 28) * low + 4, f); };
+  const F = function (f) { return flame(cx + .5, top + 6, (hw + 2) * (.72 + .28 * low), (baby ? 24 : 28) * low + 4, f, mood === "feast" ? ["#2b3f8f", "#4a72d4", "#8fb8f5", "#fefad8"] : null); };
+  if (mood === "feast") { // 여섯 명 이상: 가장 뜨거운 푸른 불꽃
+    const A = function (f) { return flame(cx + .5, 76, baby ? 22 : 30, baby ? 50 : 72, f, ["#4a72d4", "#9fc3fa", "#fefad8"]); }; out.push(A(0).svg("pet-f1") + A(1).svg("pet-f2")); }
   if (mood === "fire") { // 세 명 이상: 온몸에서 불기운
     const A = function (f) { return flame(cx + .5, 76, baby ? 22 : 30, baby ? 50 : 72, f, ["#ffae2b", "#ffd766", "#fff6cf"]); }; out.push(A(0).svg("pet-f1") + A(1).svg("pet-f2")); }
   out.push(F(0).svg("pet-f1") + F(1).svg("pet-f2"));
