@@ -27,7 +27,7 @@ export const STAGES = [["알", 0], ["불씨", 0], ["꼬마불", 15], ["행동대
 export const FEAST = 6; // 이만큼 오면 스페셜: 푸른 불꽃 + 놀아주지 않아도 기분 최고
 export const WAKE = 7; // 밤 12시부터 이 시각까지 잔다. 일어날 때 꿈과 해몽이 공개된다
 export const NEED = 3; // 하루에 이만큼은 와야 안 굶은 날
-export const FREE = ["르네모"]; // 깍두기: 밥은 똑같이 줄 수 있지만 가출 책임과 굶김 순위에서는 빠진다
+export const FREE = ["르네모"]; // 깍두기: 굶김 순위에서는 빠지지만, 가출하면 뽑힌 한 명과 함께 책임진다
 export const dayOf = function (ms) { return Math.floor((ms + 9 * 36e5) / 864e5); };
 function mixDay(d) { let x = Math.imul(d ^ 0x5bd1e995, 0x9e3779b1); x = Math.imul(x ^ x >>> 15, 0x85ebca6b); x = Math.imul(x ^ x >>> 13, 0xc2b2ae35); return (x ^ x >>> 16) >>> 0; }
 export function craving(day) { return mixDay(day) % FOODS.length; }
@@ -48,9 +48,10 @@ export function petSim(docs, today, crew, free) {
       continue;
     }
     if (who.length >= NEED) r.missed = 0; else if (t < today) r.missed++;
-    if (r.missed >= 2) { // 이틀 연속 굶으면(NEED명 미만) 다음 날 집을 나간다. 가장 오래 안 온 사람이 책임자
-      const gap = function (m) { return t - (r.last[m] || r.first - 1); }, mx = Math.max.apply(null, duty.map(gap));
-      const run = { from: t + 1, to: null, blame: duty.filter(function (m) { return gap(m) === mx; }), gap: mx }; r.runs.push(run); away = { run: run, who: {}, days: 0 };
+    if (r.missed >= 2) { // 이틀 연속 굶으면(NEED명 미만) 다음 날 집을 나간다. 책임자는 가장 오래 안 온 한 명(같으면 밥을 적게 준 사람, 그래도 같으면 제비뽑기)과 깍두기. 굶은 이틀 다 밥을 챙긴 깍두기는 뺀다
+      const gap = function (m) { return t - (r.last[m] || r.first - 1); }, lot = function (m) { return mixDay(t * 16 + crew.slice().sort().indexOf(m)); };
+      const one = duty.slice().sort(function (a, b) { return gap(b) - gap(a) || (r.feeds[a] || 0) - (r.feeds[b] || 0) || lot(a) - lot(b); })[0], extra = crew.filter(function (m) { return duty.indexOf(m) < 0 && !(f[m] != null && (by[t - 1] || {})[m] != null); });
+      const run = { from: t + 1, to: null, blame: [one].concat(extra), gap: gap(one) }; r.runs.push(run); away = { run: run, who: {}, days: 0 };
     }
   }
   r.today = by[today] || {}; const n = Object.keys(r.today).length; r.warm = Object.keys(warm); r.callers = away ? Object.keys(away.who) : [];
@@ -202,7 +203,7 @@ export function initPet(C) {
       stageBox(r), omenBox(r), st ? h("div", { class: "pet-exp" }, h("div", { class: "pet-bar", role: "img", "aria-label": "성장 " + r.exp }, h("i", { style: "width:" + (r.next > 0 ? Math.max(4, Math.round((r.exp - lo) / (hi - lo) * 100)) : 100) + "%" })), h("span", { text: r.next > 0 ? STAGES[st + 1][0] + "까지 밥 " + r.next + "번" : "끝까지 다 컸어요!" })) : null,
       st && r.state !== "away" ? h("div", { class: "pet-power", role: "img", "aria-label": "오늘 " + r.n + "명이 밥을 줬어요" }, [["1명", "시들시들"], ["2명", "아직 출출"], ["3명", "활활"], ["6명 이상", "스페셜"]].map(function (x, i) { return h("div", { class: r.n >= [1, 2, 3, FEAST][i] ? "on" : "" }, h("b", { text: x[1] }), h("span", { text: x[0] })); })) : null,
       feedBox(r), playBox(r), dreamBox(r), nameBox(r), r.first ? records(r) : null,
-      h("div", { class: "tc-sec peri" }, h("h3", { text: "돌보는 법" }), h("p", { text: "하루에 세 명은 밥을 줘야 안 굶어요. 한 명이면 시들시들, 두 명이면 아직 출출, 세 명부터는 활활 타올라요. 여섯 명 이상 주면 스페셜 푸른 불꽃이 되고, 안 놀아줘도 바로 기분 최고예요. 하루 굶으면 삐지고, 이틀 연속 굶으면 가출해요.\n밤 12시에 잠들어서 아침 " + WAKE + "시에 일어나요. 자는 동안에도 밥은 줄 수 있어요.\n놀아준 사람이 1명, 3명, 6명으로 늘 때마다 얼굴이 밝아지고 불꽃도 커져요.\n가출 책임자는 그때 밥을 가장 오래 안 준 사람이에요. 똑같이 오래 안 왔으면 모두 책임자예요. 깍두기 " + FREE.join(", ") + "는 빼줘요." }))));
+      h("div", { class: "tc-sec peri" }, h("h3", { text: "돌보는 법" }), h("p", { text: "하루에 세 명은 밥을 줘야 안 굶어요. 한 명이면 시들시들, 두 명이면 아직 출출, 세 명부터는 활활 타올라요. 여섯 명 이상 주면 스페셜 푸른 불꽃이 되고, 안 놀아줘도 바로 기분 최고예요. 하루 굶으면 삐지고, 이틀 연속 굶으면 가출해요.\n밤 12시에 잠들어서 아침 " + WAKE + "시에 일어나요. 자는 동안에도 밥은 줄 수 있어요.\n놀아준 사람이 1명, 3명, 6명으로 늘 때마다 얼굴이 밝아지고 불꽃도 커져요.\n가출 책임자는 두 명이에요. 밥을 가장 오래 안 준 한 명, 그리고 " + FREE.join(", ") + "! 똑같이 오래 안 왔으면 밥을 더 적게 준 사람이 걸려요." }))));
   }
   return { entry: entry, screen: screen, T: T, leave: function () { T.was = null; if (P.G.node) P.close(); } };
 }
