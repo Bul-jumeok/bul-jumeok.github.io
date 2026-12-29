@@ -1,7 +1,7 @@
 import { petSvg } from "./petart.js";
 import { OMENS, CURE, omenOf, starOf, readOmen, fateOf } from "./petomen.js";
 import { EAT } from "./petsfx.js";
-import { SLOTS, tidy, slotOf, dreamOf, dreamText, plays, loves, joyOf, joyLv, JOYS, initPlay } from "./petplay.js";
+import { SLOTS, tidy, slotOf, mineOf, dreamOf, dreamText, plays, loves, joyOf, joyLv, JOYS, initPlay } from "./petplay.js";
 /* 본부 마스코트: 일곱 명이 같이 키운다.
    저장하는 건 '누가 며칠에 무엇을 먹였나' 뿐이고(rooms/pet/live/{uid}-{조직원}), 나이·기분·가출은 모든 기기가 petSim 으로 똑같이 계산한다. */
 /* [그림, 이름, 혼잣말 셋]. 저장된 기록이 순서 번호를 쓰니 새 음식은 맨 뒤에만 더한다. 혼잣말은 여러 음식에 걸치게 애매하게 */
@@ -74,7 +74,7 @@ const SAY = {
 };
 export function initPet(C) {
   const h = C.h, S = C.S, F = C.F, db = C.db, toast = C.toast, render = C.render;
-  const T = { docs: [], state: "", off: null, eat: null, tick: null, say: 0, pats: 0, busy: false, naming: false };
+  const T = { docs: [], state: "", off: null, eat: null, tick: null, fix: 0, say: 0, pats: 0, busy: false, naming: false };
   const now = function () { return C.now ? C.now() : Date.now(); }, crew = function () { return S.members.filter(function (m) { return !m.guest; }); }, ids = function () { return crew().map(function (m) { return m.id; }); };
   const nick = function (id) { const m = crew().filter(function (x) { return x.id === id; })[0]; return m ? m.nick : "?"; }, names = function (l) { return l.length > 1 && l.length === crew().filter(function (m) { return FREE.indexOf(m.nick) < 0; }).length && !l.some(function (i) { return FREE.indexOf(nick(i)) >= 0; }) ? "깍두기 빼고 전원" : l.length === crew().length ? "전원" : l.map(nick).join(", "); };
   const date = function (d) { const x = new Date(d * 864e5); return x.getUTCMonth() + 1 + "월 " + x.getUTCDate() + "일"; };
@@ -161,15 +161,16 @@ export function initPet(C) {
     for (let t = r.shown; t >= Math.max(r.first, r.day - 120); t--) { const d = dreamOf(T.docs, t, g); if (d.who.length) past.push(d); }
     const last = past[0], best = past.slice(1).filter(function (d) { return d.lol.length; }).sort(function (a, b) { return b.lol.length - a.lol.length; })[0], old = past.slice(1, 8); if (last) setTimeout(function () { seen(last.day); }, 0);
     const done = me && now0.who.indexOf(me.id) >= 0; let f = null;
-    if (me && !done && r.state !== "away") {
-      const k = slotOf(r.day, me.id, g, r.free), S0 = SLOTS[k], inp = C.draft("input", "pet-dream", { type: "text", maxlength: "24", autocomplete: "off", placeholder: "예: " + S0.ex, "aria-label": S0.q });
+    const old0 = done ? mineOf(T.docs, r.day, me.id) : null, fix = old0 && T.fix === r.day;
+    if (me && (!done || fix) && r.state !== "away") {
+      const k = fix ? old0.s : slotOf(r.day, me.id, g, r.free), S0 = SLOTS[k], key = fix ? "pet-dream-fix" : "pet-dream", inp = C.draft("input", key, { type: "text", maxlength: "24", autocomplete: "off", placeholder: "예: " + S0.ex, "aria-label": S0.q });
       f = h("form", { class: "pd-form", novalidate: true, onsubmit: async function (e) { e.preventDefault(); if (T.busy) return; const v = inp.value.trim(), t = tidy(k, v); if (!t) { toast(v && S0.need ? S0.need : "재료를 적어주세요."); return; } T.busy = true;
-        try { await write({ dr: { [r.day]: { s: k, x: t } } }); S.drafts["pet-dream"] = ""; C.sfx("petDream"); toast("‘" + t + "’ 꿈에 넣었어요. 아무한테도 말하지 마세요!"); } catch (er) { toast(C.errText(er)); } T.busy = false; render(); } },
-        h("p", { class: "pd-q" }, h("small", { text: "오늘 내 칸" }), h("b", { text: S0.q })), inp, h("button", { type: "submit", class: "tc-btn", disabled: !S.user, text: "꿈에 넣기" }));
+        try { await write({ dr: { [r.day]: { s: k, x: t, t: Date.now() } } }); S.drafts[key] = ""; T.fix = 0; C.sfx("petDream"); toast(fix ? "‘" + t + "’ 이걸로 고쳤어요!" : "‘" + t + "’ 꿈에 넣었어요. 아무한테도 말하지 마세요!"); } catch (er) { toast(C.errText(er)); } T.busy = false; render(); } },
+        h("p", { class: "pd-q" }, h("small", { text: fix ? "내 재료 고치기" : "오늘 내 칸" }), h("b", { text: S0.q })), inp, h("button", { type: "submit", class: "tc-btn", disabled: !S.user, text: fix ? "이걸로 고치기" : "꿈에 넣기" }), fix ? h("button", { type: "button", class: "tc-btn line", text: "그냥 두기", onclick: function () { T.fix = 0; render(); } }) : null);
     }
     return h("div", { class: "tc-sec pd" }, h("h3", { text: "꿈 먹이기" }), h("p", { text: "매일 한 칸씩, 사람마다 다른 칸을 몰래 채워요. " + title(r) + " 꿈에서 전부 섞여요. 꿈은 다음 날 아침 " + WAKE + "시, 일어날 때 공개! 꿈마다 해몽이 붙어서 그날 하루 모습이 달라져요." + (me && r.free.indexOf(me.id) >= 0 ? "\n깍두기 칸은 넣어도 되고 안 넣어도 돼요. 안 넣으면 그 칸 없이 꿈이 이어져요." : "") }),
       h("div", { class: "pd-dots", role: "img", "aria-label": "오늘 재료 " + now0.who.length + "개" }, g.map(function (_, i) { return h("i", { class: i < n ? "on" : "" }); }), h("span", { text: "오늘 재료 " + n + "/" + g.length })),
-      f || (r.state === "away" ? h("p", { text: "가출 중이라 꿈을 꿀 수 없어요. 먼저 불러와 주세요." }) : done ? h("p", { class: "pd-wait", text: "내 재료는 넣었어요. 내일 아침 " + WAKE + "시에 어떤 꿈이 나올지 기대하세요!" }) : null),
+      f || (r.state === "away" ? h("p", { text: "가출 중이라 꿈을 꿀 수 없어요. 먼저 불러와 주세요." }) : done ? h("div", { class: "pd-wait pd-mine" }, h("p", { text: "내 재료: ‘" + (old0 ? SLOTS[old0.s].pre || "" : "") + (old0 ? old0.x : "") + "’\n내일 아침 " + WAKE + "시에 어떤 꿈이 나올지 기대하세요!" }), old0 ? h("button", { type: "button", class: "tc-btn line", text: "고치기", onclick: function () { S.drafts["pet-dream-fix"] = old0.x; T.fix = r.day; render(); } }) : null, h("small", { text: "내 화면에만 보여요. 밤 12시 전까지 고칠 수 있어요." })) : null),
       r.night && dreamOf(T.docs, r.day - 1, g).who.length ? h("p", { class: "pd-wait", text: "🌙 지금 꿈꾸는 중이에요. 아침 " + WAKE + "시에 일어나면 공개! 쓰다듬으면 잠꼬대를 할지도 몰라요." }) : null,
       last ? dreamCard(r, last, true) : null, best && best.lol.length > (last ? 0 : -1) ? h("div", { class: "pd-best" }, h("h4", { text: "역대급 꿈" }), dreamCard(r, best)) : null,
       old.length ? h("details", null, h("summary", { text: "지난 꿈 일기 보기" }), old.map(function (d) { return dreamCard(r, d); })) : null);

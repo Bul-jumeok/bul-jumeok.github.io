@@ -1541,3 +1541,4 @@ html.pp-lock { overflow: hidden; }
 .pet-touch.om-scare .pet-b { animation: pet-shiver .16s steps(2, jump-none) infinite alternate; } @keyframes pet-shiver { from { transform: translateX(-.6px); } to { transform: translateX(.6px); } }
 .pet-room.p-night { background: #4d5f92; } .pet-room.p-night::after { background: #6f83b8; }
 .pet-moon { position: absolute; left: 26px; top: 84px; width: 46px; height: 46px; border-radius: 50%; box-shadow: inset 12px -6px 0 0 #fefad8; } .pet-moon::after { content: ""; position: absolute; left: 0; top: 0; width: 5px; height: 5px; color: #fefad8; box-shadow: 74px 4px, 262px -8px, 292px 44px, 246px 92px, 6px 96px, 40px 142px, 286px 150px; }
+.pd-mine { display: grid; gap: 10px; } .pd-mine p { white-space: pre-line; } .pd-mine small { font-weight: 400; }

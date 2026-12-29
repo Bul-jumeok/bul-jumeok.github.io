@@ -24,7 +24,7 @@ export const EXTRA = 3;
 export function slotOf(day, id, crew, free) { const f = (free || []).filter(function (m) { return crew.indexOf(m) >= 0; })[0]; if (!f) return (crew.slice().sort().indexOf(id) + day) % SLOTS.length; if (id === f) return EXTRA;
   const l = crew.filter(function (m) { return m !== f; }).sort(), k = (l.indexOf(id) + day + 2) % (SLOTS.length - 1); return k < EXTRA ? k : k + 1; }
 export function dreamOf(docs, day, crew) {
-  const got = {}, who = {}; docs.forEach(function (x) { const e = x.dr && x.dr[day]; if (!e || crew.indexOf(x.m) < 0 || !SLOTS[e.s] || typeof e.x !== "string" || !e.x) return; who[x.m] = 1; if (!got[e.s] || x.m < got[e.s].by) got[e.s] = { x: e.x.slice(0, 40), by: x.m }; });
+  const got = {}, who = {}; docs.forEach(function (x) { const e = x.dr && x.dr[day]; if (!e || crew.indexOf(x.m) < 0 || !SLOTS[e.s] || typeof e.x !== "string" || !e.x) return; who[x.m] = 1; const o = got[e.s]; if (!o || (x.m === o.by ? (e.t || 0) > o.t : x.m < o.by)) got[e.s] = { x: e.x.slice(0, 40), by: x.m, t: e.t || 0 }; }); // 다른 기기에서 고쳤으면 나중 것이 이긴다
   const parts = SLOTS.map(function (s, i) { return { k: s.k, pre: s.pre || "", x: got[i] ? got[i].x : POOL[i][rnd(day, i) % 8], by: got[i] ? got[i].by : null }; }).filter(function (p, i) { return p.by || i !== EXTRA; }); // 깍두기가 안 넣은 날은 그 칸 없이 이어진다
   return { day: day, parts: parts, who: Object.keys(who), lol: docs.filter(function (x) { return x.lol && x.lol[day] && crew.indexOf(x.m) >= 0; }).map(function (x) { return x.m; }).filter(function (m, i, a) { return a.indexOf(m) === i; }) };
 }
@@ -34,6 +34,8 @@ export function plays(docs, day, crew) { const b = {}; docs.forEach(function (x)
 export function joyOf(docs, day, crew) { const g = {}; docs.forEach(function (x) { if (crew.indexOf(x.m) >= 0 && x.rp && x.rp[day]) g[x.m] = 1; }); plays(docs, day, crew).forEach(function (x) { g[x[0]] = 1; }); return Object.keys(g); }
 export const JOYS = [[1, "기분 좋음"], [3, "신남"], [6, "기분 최고"]];
 export const joyLv = function (n) { return JOYS.filter(function (x) { return n >= x[0]; }).length; };
+/* 그날 내가 넣은 재료. 기기마다 따로 저장돼서 가장 나중 것을 고른다 */
+export function mineOf(docs, day, m) { return docs.reduce(function (a, x) { const e = x.m === m && x.dr && x.dr[day]; return e && SLOTS[e.s] && typeof e.x === "string" && e.x && (!a || (e.t || 0) > (a.t || 0)) ? e : a; }, null); }
 /* 최근 7일 최애: 밥 + 놀기 + 꿈 재료 */
 export function loves(docs, day, crew) { const c = {}; docs.forEach(function (x) { if (crew.indexOf(x.m) < 0) return; [["d", x.d], ["p", x.pl], ["g", x.rp], ["r", x.dr]].forEach(function (k) { for (let t = day - 6; t <= day; t++) if (k[1] && k[1][t] != null) (c[x.m] = c[x.m] || {})[k[0] + t] = 1; }); }); return Object.keys(c).map(function (m) { return [m, Object.keys(c[m]).length]; }).sort(function (a, b) { return b[1] - a[1]; }); }
 
