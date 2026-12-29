@@ -204,7 +204,7 @@ export function initPet(C) {
       stageBox(r), omenBox(r), st ? h("div", { class: "pet-exp" }, h("div", { class: "pet-bar", role: "img", "aria-label": "성장 " + r.exp }, h("i", { style: "width:" + (r.next > 0 ? Math.max(4, Math.round((r.exp - lo) / (hi - lo) * 100)) : 100) + "%" })), h("span", { text: r.next > 0 ? STAGES[st + 1][0] + "까지 밥 " + r.next + "번" : "끝까지 다 컸어요!" })) : null,
       st && r.state !== "away" ? h("div", { class: "pet-power", role: "img", "aria-label": "오늘 " + r.n + "명이 밥을 줬어요" }, [["1명", "시들시들"], ["2명", "아직 출출"], ["3명", "활활"], ["6명 이상", "스페셜"]].map(function (x, i) { return h("div", { class: r.n >= [1, 2, 3, FEAST][i] ? "on" : "" }, h("b", { text: x[1] }), h("span", { text: x[0] })); })) : null,
       feedBox(r), playBox(r), dreamBox(r), nameBox(r), r.first ? records(r) : null,
-      h("div", { class: "tc-sec peri" }, h("h3", { text: "돌보는 법" }), h("p", { text: "하루에 세 명은 밥을 줘야 안 굶어요. 한 명이면 시들시들, 두 명이면 아직 출출, 세 명부터는 활활 타올라요. 여섯 명 이상 주면 스페셜 푸른 불꽃이 되고, 안 놀아줘도 바로 기분 최고예요. 하루 굶으면 삐지고, 이틀 연속 굶으면 가출해요.\n밤 12시에 잠들어서 아침 " + WAKE + "시에 일어나요. 자는 동안에도 밥은 줄 수 있어요.\n놀아준 사람이 1명, 3명, 6명으로 늘 때마다 얼굴이 밝아지고 불꽃도 커져요.\n가출 책임자는 두 명이에요. 밥을 가장 오래 안 준 한 명, 그리고 " + FREE.join(", ") + "! 똑같이 오래 안 왔으면 밥을 더 적게 준 사람이 걸려요." }))));
+      h("div", { class: "tc-sec peri" }, h("h3", { text: "돌보는 법" }), h("p", { text: "하루에 세 명은 밥을 줘야 안 굶어요. 한 명이면 시들시들, 두 명이면 아직 출출, 세 명부터는 활활 타올라요. 여섯 명 이상 주면 스페셜 푸른 불꽃이 되고, 안 놀아줘도 바로 기분 최고예요. 하루 굶으면 삐지고, 이틀 연속 굶으면 가출해요.\n밤 12시에 잠들어서 아침 " + WAKE + "시에 일어나요. 자는 동안에도 밥은 줄 수 있어요.\n놀아준 사람이 1명, 3명, 6명으로 늘 때마다 얼굴이 밝아지고 불꽃도 커져요.\n가출 책임자는 2명이에요. 밥을 오래 안 주면 걸려요!" }))));
   }
   return { entry: entry, screen: screen, T: T, leave: function () { T.was = null; if (P.G.node) P.close(); } };
 }
