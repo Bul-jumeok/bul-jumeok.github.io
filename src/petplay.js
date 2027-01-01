@@ -21,7 +21,7 @@ export function tidy(slot, v) {
 }
 /* 날마다 제비뽑기로 일곱 칸을 한 명씩 나눠 갖는다. put: 이미 넣은 사람 {이름: 칸}. 넣은 칸은 그대로 두고, 겹친 사람만 남은 칸을 받는다 */
 export function slotOf(day, id, crew, put) {
-  const l = crew.slice().sort(), q = SLOTS.map(function (_, i) { return i; }), got = {}, used = {}; for (let i = q.length - 1; i > 0; i--) { const j = rnd(day, 100 + i) % (i + 1), t = q[i]; q[i] = q[j]; q[j] = t; }
+  const l = crew.slice().sort(), q = SLOTS.map(function (_, i) { return i; }), got = {}, used = {}, again = day === 20819 ? 100 : 0; /* 2027-01-01은 한 번 다시 뽑았다 */ for (let i = q.length - 1; i > 0; i--) { const j = rnd(day, 100 + again + i) % (i + 1), t = q[i]; q[i] = q[j]; q[j] = t; }
   const give = function (m, k) { got[m] = k; used[k] = 1; }; l.forEach(function (m) { if (put && put[m] != null) give(m, put[m]); });
   l.forEach(function (m, i) { if (got[m] == null && q[i] != null && !used[q[i]]) give(m, q[i]); }); const left = q.filter(function (k) { return !used[k]; }).sort(); let n = 0;
   l.forEach(function (m) { if (got[m] == null) got[m] = left.length ? left[n++ % left.length] : q[n++ % q.length]; }); return got[id];
